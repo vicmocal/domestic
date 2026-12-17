@@ -183,6 +183,7 @@ function home() {
 }
 
 const TENDES = ['Consum', 'Mercadona', 'Lidl', 'Carrefour'];
+const DEF_TENDA = { poblet: 'Consum', beni: 'Mercadona' };
 const tendaOf = i => (i.dades && i.dades.tenda) || '';
 const pend = s => all(s).filter(i => i.estat > 0);
 function shopMenu(s) {
@@ -222,30 +223,35 @@ function shopAdd(s) {
   const nq = norm(q);
   let h = header('Afegir · ' + SHOPS[s], 'compra/' + s) +
     '<div class="tabs"><button class="' + (mode === 'lupa' ? 'act' : '') + '" onclick="LS.set(\'addMode\',\'lupa\');render()">🔍 Buscar</button><button class="' + (mode === 'llista' ? 'act' : '') + '" onclick="LS.set(\'addMode\',\'llista\');ui.q=\'\';render()">📋 Llista completa</button></div>';
+  const secs = SECS.filter(x => all(s).some(i => (i.seccio || 'Altres') === x)).concat([...new Set(all(s).map(i => i.seccio || 'Altres'))].filter(x => !SECS.includes(x)));
+  const inSec = i => !ui.grup || (i.seccio || 'Altres') === ui.grup;
+  h += '<div class="tabs"><button class="' + (!ui.grup ? 'act' : '') + '" onclick="ui.grup=\'\';render()">Tots els tipus</button>' + secs.map(x => '<button class="' + (ui.grup === x ? 'act' : '') + '" data-g="' + esc(x) + '" onclick="ui.grup=this.dataset.g;render()">' + esc(x) + '</button>').join('') + '</div>';
   const row = i => '<div class="row ' + (i.estat ? 'on' : '') + '" onclick="toggleNeed(\'' + i.id + '\')"><div class="chk">' + (i.estat ? '✓' : '') + '</div><div class="t"><div>' + esc(i.text) + '</div>' + (tendaOf(i) ? '<div class="sub">' + esc(tendaOf(i)) + '</div>' : '') + '</div><button class="icon" style="font-size:16px;color:var(--mut)" onclick="event.stopPropagation();go(\'edit/' + i.id + '\')">✎</button></div>';
   if (mode === 'lupa') {
     h += '<div class="add"><input id="q" type="search" placeholder="🔍 Què vols afegir?" value="' + esc(ui.q) + '" oninput="ui.q=this.value;ui.showNew=false;render(true)" autocomplete="off" autofocus></div>';
-    if (!q) return h + '<p class="mut">Escriu el nom d\'un producte. Si no existeix, el podràs crear.</p>';
-    const found = all(s).filter(i => norm(i.text).includes(nq));
+    if (!q && !ui.grup) return h + '<p class="mut">Escriu el nom d\'un producte o tria un tipus. Si no existeix, el podràs crear.</p>';
+    let found = all(s).filter(i => inSec(i) && norm(i.text).includes(nq));
+    if (q && !found.length) found = all(s).filter(i => norm(i.text).includes(nq));
+    if (!q) { for (const [sec, arr] of bySec(found)) h += '<h2>' + esc(sec) + '</h2>' + arr.map(row).join(''); return h; }
     h += found.map(row).join('');
     if (!found.length || ui.showNew) h += newForm(s, !found.length);
     else if (!found.some(i => norm(i.text) === nq)) h += '<button class="btn sec wide" onclick="ui.showNew=true;render()">No és cap d\'aquests: crear «' + esc(ui.q.trim()) + '»</button>';
     return h;
   }
   h += '<p class="mut">Toca per posar-ho o llevar-ho de la llista.</p>';
-  for (const [sec, arr] of bySec(all(s))) h += '<h2>' + esc(sec) + '</h2>' + arr.map(row).join('');
+  for (const [sec, arr] of bySec(all(s).filter(inSec))) h += '<h2>' + esc(sec) + '</h2>' + arr.map(row).join('');
   if (!all(s).length) h += '<div class="empty">Encara no hi ha productes.</div>';
   return h;
 }
 function newForm(s, none) {
   return '<div class="note" style="margin-top:16px"><b>' + (none ? 'No hi ha cap producte així. ' : '') + 'Crear «' + esc(ui.q.trim()) + '»</b>' +
-    '<label>Tenda</label><select id="n_tenda">' + selOpts(TENDES, LS.get('lastTenda', ''), 'Qualsevol') + '</select>' +
-    '<label>Secció</label><select id="n_sec">' + selOpts(SECS, 'Altres') + '</select>' +
+    '<label>Tenda</label><select id="n_tenda">' + selOpts(TENDES, DEF_TENDA[s] || '', 'Qualsevol') + '</select>' +
+    '<label>Secció</label><select id="n_sec">' + selOpts(SECS, ui.grup && SECS.includes(ui.grup) ? ui.grup : 'Altres') + '</select>' +
     '<button class="btn wide" onclick="newProduct(\'' + s + '\')">Crear i afegir a la llista</button></div>';
 }
 function toggleNeed(id) { const i = items[id]; i.estat = i.estat ? 0 : 1; save(i); }
 function newProduct(s) {
-  const tenda = $('#n_tenda').value; LS.set('lastTenda', tenda);
+  const tenda = $('#n_tenda').value;
   create(s, ui.q, { estat: 1, seccio: $('#n_sec').value, dades: { tenda } });
   ui.q = ''; ui.showNew = false; render(); const e = $('#q'); if (e) e.focus();
 }
