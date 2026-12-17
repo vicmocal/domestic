@@ -173,7 +173,9 @@ function home() {
   const np = n('poblet'), nb = n('beni');
   const pend = l => all(l).filter(i => !i.estat).length;
   return '<header><span style="flex:1"></span><button class="icon" onclick="go(\'config\')" aria-label="Configuració">⚙︎</button></header>' +
-    '<div class="brand"><h1>Domes<b>TIC</b></h1><p>El Poblet</p></div><div class="grid">' +
+    '<div class="brand"><h1>Domes<b>TIC</b></h1><p>El Poblet</p></div>' +
+    (!cfg.url ? '<div class="note" style="margin-bottom:16px"><b>Connecta aquest aparell</b><p class="mut" style="margin:6px 0 10px">Enganxa ací l\'enllaç de connexió que t\'han passat.</p><div class="add"><input id="enllac" placeholder="https://vicmocal.github.io/domestic/#connecta…" autocomplete="off"><button class="btn" onclick="enganxaEnllac()">Connectar</button></div></div>' : '') +
+    '<div class="grid">' +
     t('compra/poblet', '🛒', 'Compra Poblet', np ? np + ' per comprar' : '') +
     t('compra/beni', '🧺', 'Compra Beni', nb ? nb + ' per comprar' : '') +
     t('menu', '🍽️', 'Menú') +
@@ -506,6 +508,13 @@ function connectaDesDeEnllac() {
   history.replaceState(null, '', location.pathname);
 }
 connectaDesDeEnllac();
+function enganxaEnllac() {
+  const v = ($('#enllac').value || '').trim(); const i = v.indexOf('connecta?');
+  if (i < 0) { alert('Això no sembla l\'enllaç de connexió.'); return; }
+  const p = new URLSearchParams(v.slice(i + 9)); const u = (p.get('u') || '').trim(), k = (p.get('k') || '').trim();
+  if (!/^https:\/\/script\.google\.com\//.test(u) || !k) { alert('L\'enllaç no està complet.'); return; }
+  cfg = { url: u, key: k }; LS.set('cfg', cfg); since = 0; persist(); render(); sync();
+}
 window.addEventListener('hashchange', () => { if (/^#\/?connecta\?/.test(location.hash)) { connectaDesDeEnllac(); sync(); } render(); });
 render(); showStatus(); sync();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
