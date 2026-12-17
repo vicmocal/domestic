@@ -59,6 +59,9 @@ label{display:block;font-size:13px;color:var(--mut);margin:14px 0 6px}
 .lock{text-align:center;padding:60px 0}
 .lock span{font-size:56px;display:block;margin-bottom:10px}
 .mut{color:var(--mut);font-size:14px}
+.chips{display:flex;gap:4px;flex-wrap:wrap}
+.chips button{border:1px solid var(--line);background:var(--bg);border-radius:99px;padding:6px 9px;font:inherit;font-size:13px;color:var(--fg);cursor:pointer}
+.chips button.act{background:var(--acc);border-color:var(--acc);color:#fff}
 </style>
 </head>
 <body>
@@ -184,12 +187,31 @@ const tendaOf = i => (i.dades && i.dades.tenda) || '';
 const pend = s => all(s).filter(i => i.estat > 0);
 function shopMenu(s) {
   const p = pend(s);
+  const sense = all(s).filter(i => !tendaOf(i)).length;
   const t = (h, ic, name, sub) => '<button class="tile" onclick="go(\'' + h + '\')"><span>' + ic + '</span><div>' + name + (sub ? '<br><small>' + sub + '</small>' : '') + '</div></button>';
   return header(SHOPS[s], '') + '<div class="grid">' +
     t('compra/' + s + '/afegir', '➕', 'Afegir') +
     t('compra/' + s + '/llista', '📝', 'Llista', p.length ? p.length + ' per comprar' : 'Buida') +
-    TENDES.map(n => { const k = p.filter(i => tendaOf(i) === n).length; return t('compra/' + s + '/t/' + n, '🏪', n, k ? k + ' per comprar' : ''); }).join('') + '</div>';
+    TENDES.map(n => { const k = p.filter(i => tendaOf(i) === n).length; return t('compra/' + s + '/t/' + n, '🏪', n, k ? k + ' per comprar' : ''); }).join('') + '</div>' +
+    (sense ? '<button class="btn sec wide" onclick="go(\'compra/' + s + '/tendes\')">🏷️ Assignar tenda als productes (' + sense + ' sense tenda)</button>' : '<button class="btn sec wide" onclick="go(\'compra/' + s + '/tendes\')">🏷️ Tenda de cada producte</button>');
 }
+function shopTendes(s) {
+  const nomes = LS.get('tendesNomes', true);
+  const q = ui.q.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  let list = all(s);
+  const falta = list.filter(i => !tendaOf(i)).length;
+  if (nomes) list = list.filter(i => !tendaOf(i) || tocats.has(i.id));
+  if (q) list = list.filter(i => i.text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes(q));
+  let h = header('Tenda de cada producte', 'compra/' + s) +
+    '<p class="mut">Toca la tenda on compreu cada producte. Sense tenda = es pot comprar a qualsevol. ' + falta + ' sense tenda.</p>' +
+    '<div class="tabs"><button class="' + (nomes ? 'act' : '') + '" onclick="LS.set(\'tendesNomes\',true);render()">Sense tenda</button><button class="' + (!nomes ? 'act' : '') + '" onclick="LS.set(\'tendesNomes\',false);render()">Tots</button></div>' +
+    '<div class="add"><input id="q" type="search" placeholder="🔍 Buscar producte" value="' + esc(ui.q) + '" oninput="ui.q=this.value;render(true)" autocomplete="off"></div>';
+  for (const [sec, arr] of bySec(list)) h += '<h2>' + esc(sec) + '</h2>' + arr.map(i => '<div class="row" style="cursor:default;flex-wrap:wrap"><div class="t" style="min-width:40%">' + esc(i.text) + '</div><div class="chips">' + TENDES.map(n => '<button class="' + (tendaOf(i) === n ? 'act' : '') + '" onclick="setTenda(\'' + i.id + '\',\'' + n + '\')">' + n + '</button>').join('') + '</div></div>').join('');
+  if (!list.length) h += '<div class="empty">' + (nomes && !q ? 'Tots els productes ja tenen tenda. 🎉' : 'Cap producte.') + '</div>';
+  return h;
+}
+function setTenda(id, n) { const i = items[id]; i.dades = Object.assign({}, i.dades); i.dades.tenda = i.dades.tenda === n ? '' : n; tocats.add(i.id); save(i); }
+const tocats = new Set();
 function bySec(arr) { return [...groupBy(arr, i => i.seccio || 'Altres')].sort((a, b) => SECS.indexOf(a[0]) - SECS.indexOf(b[0])); }
 function selOpts(list, cur, none) { return (none !== undefined ? '<option value="">' + none + '</option>' : '') + list.map(x => '<option ' + (x === cur ? 'selected' : '') + '>' + esc(x) + '</option>').join(''); }
 
@@ -402,7 +424,7 @@ function render(keepFocus) {
   const p = r.split('/');
   let h;
   if (!r) h = home();
-  else if (p[0] === 'compra' && SHOPS[p[1]]) h = p[2] === 'afegir' ? shopAdd(p[1]) : p[2] === 't' && TENDES.includes(decodeURIComponent(p[3] || '')) ? shopStore(p[1], decodeURIComponent(p[3])) : p[2] === 'llista' ? shopList(p[1]) : shopMenu(p[1]);
+  else if (p[0] === 'compra' && SHOPS[p[1]]) h = p[2] === 'afegir' ? shopAdd(p[1]) : p[2] === 't' && TENDES.includes(decodeURIComponent(p[3] || '')) ? shopStore(p[1], decodeURIComponent(p[3])) : p[2] === 'llista' ? shopList(p[1]) : p[2] === 'tendes' ? shopTendes(p[1]) : shopMenu(p[1]);
   else if (p[0] === 'menu') h = menuMenu();
   else if (p[0] === 'regals') h = regals();
   else if (p[0] === 'l' && WIP.includes(p[1])) h = header(SIMPLE[p[1]].t, '') + '<div class="lock"><span>🚧</span><p><b>EN CONSTRUCCIÓ</b></p><p class="mut">Ho anirem fent pas a pas.</p></div>';
