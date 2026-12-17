@@ -62,6 +62,8 @@ label{display:block;font-size:13px;color:var(--mut);margin:14px 0 6px}
 .duo{display:flex;gap:10px}.duo .btn{flex:1}
 .lock span{font-size:56px;display:block;margin-bottom:10px}
 .mut{color:var(--mut);font-size:14px}
+.tile.verd{background:var(--acc);color:#fff}
+.tile.verd small{color:rgba(255,255,255,.85)}
 .chips{display:flex;gap:4px;flex-wrap:wrap}
 .chips button{border:1px solid var(--line);background:var(--bg);border-radius:99px;padding:6px 9px;font:inherit;font-size:13px;color:var(--fg);cursor:pointer}
 .chips button.act{background:var(--acc);border-color:var(--acc);color:#fff}
@@ -198,7 +200,7 @@ function shopMenu(s) {
   return header(SHOPS[s], '') + '<div class="grid">' +
     t('compra/' + s + '/afegir', '➕', 'Afegir') +
     t('compra/' + s + '/llista', '📝', 'Llista', p.length ? p.length + ' per comprar' : 'Buida') +
-    TENDES.map(n => { const k = p.filter(i => tendaOf(i) === n).length; return t('compra/' + s + '/t/' + n, '🏪', n, k ? k + ' per comprar' : ''); }).join('') + '</div>' +
+    TENDES.map(n => { const k = p.filter(i => tendaOf(i) === n).length; const b = t('compra/' + s + '/t/' + n, '🏪', n, k ? k + ' per comprar' : ''); return k ? b.replace('class="tile"', 'class="tile verd"') : b; }).join('') + '</div>' +
     (sense ? '<button class="btn sec wide" onclick="go(\'compra/' + s + '/tendes\')">🏷️ Assignar tenda als productes (' + sense + ' sense tenda)</button>' : '<button class="btn sec wide" onclick="go(\'compra/' + s + '/tendes\')">🏷️ Tenda de cada producte</button>');
 }
 function shopTendes(s) {
