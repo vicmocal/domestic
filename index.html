@@ -57,6 +57,9 @@ label{display:block;font-size:13px;color:var(--mut);margin:14px 0 6px}
 .tabs button.act{background:var(--fg);color:#fff}
 .store .row{padding:16px 2px;font-size:18px}
 .lock{text-align:center;padding:60px 0}
+.joke{background:var(--soft);border-radius:18px;padding:22px 18px;margin:8px 0 12px;font-size:19px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;min-height:90px}
+.joke .mut{font-size:15px}
+.duo{display:flex;gap:10px}.duo .btn{flex:1}
 .lock span{font-size:56px;display:block;margin-bottom:10px}
 .mut{color:var(--mut);font-size:14px}
 .chips{display:flex;gap:4px;flex-wrap:wrap}
@@ -153,14 +156,14 @@ const SECS = ['Fruita i verdura', 'Per a picar', 'Fresc: carn, peix i pa', 'Desp
 const SIMPLE = {
   tasques: { t: 'Tasques', check: true, qui: true, data: true },
   converses: { t: 'Converses pendents', check: true, qui: true },
-  acudits: { t: 'Acudits', check: false },
+  acudits: { t: 'Acudits', check: true },
   piscina: { t: 'Manteniment piscina', check: true, data: true, stamp: true },
   regals: { t: 'Regals', check: true, grup: 'Persona' },
   receptes: { t: 'Receptari', check: false, grup: 'Categoria' },
   'menu-poblet': { t: 'Menú Poblet', check: false, dia: true },
   'menu-beni': { t: 'Menú Beni', check: false, dia: true }
 };
-const WIP = ['acudits', 'piscina'];
+const WIP = ['piscina'];
 const DIES = ['Dilluns', 'Dimarts', 'Dimecres', 'Dijous', 'Divendres', 'Dissabte', 'Diumenge'];
 let ui = { q: '', showDone: false, grup: '', unlocked: false };
 
@@ -174,7 +177,7 @@ function home() {
     t('compra/poblet', '🛒', 'Compra Poblet', np ? np + ' per comprar' : '') +
     t('compra/beni', '🧺', 'Compra Beni', nb ? nb + ' per comprar' : '') +
     t('menu', '🍽️', 'Menú') +
-    t('l/acudits', '😄', 'Acudits') +
+    t('l/acudits', '😄', 'Acudits', all('acudits').length ? all('acudits').filter(i => i.estat !== 1).length + ' per contar' : '') +
     t('l/piscina', '🏊', 'Manteniment piscina') +
     t('regals', '🎁', 'Regals', '🔒') +
     t('l/tasques', '✅', 'Tasques', pend('tasques') ? pend('tasques') + ' pendents' : '') +
@@ -384,14 +387,14 @@ function edit(id) {
     return h + '<h1 style="font-size:24px;margin:0 0 4px">' + esc(i.text) + '</h1><div class="mut">' + esc(i.seccio) + '</div>' + (i.notes ? '<div class="note">' + linkify(i.notes) + '</div>' : '<p class="mut">Sense ingredients ni passos encara.</p>') +
       '<button class="btn sec wide" onclick="ui.editing=true;render()">Editar</button>';
   }
-  h += '<label>Nom</label><input id="e_text" value="' + esc(i.text) + '">';
+  h += '<label>' + (i.llista === 'acudits' ? 'Acudit' : 'Nom') + '</label><input id="e_text" value="' + esc(i.text) + '">';
   if (isShop) h += '<label>Secció</label><select id="e_sec">' + selOpts(SECS.includes(i.seccio) ? SECS : SECS.concat(i.seccio), i.seccio || 'Altres') + '</select>';
   else if (c.grup) h += '<label>' + c.grup + '</label><input id="e_sec" list="secs" value="' + esc(i.seccio) + '"><datalist id="secs">' + secs.map(s => '<option value="' + esc(s) + '">').join('') + '</datalist>';
   if (isShop) h += '<label>Tenda</label><select id="e_tenda">' + selOpts(TENDES, (i.dades || {}).tenda || '', 'Qualsevol') + '</select>';
   if (c.qui) h += '<label>Qui</label><select id="e_qui"><option value="">Ningú en concret</option>' + ['Víc', 'Vero', 'Els dos'].map(q => '<option ' + ((i.dades || {}).qui === q ? 'selected' : '') + '>' + q + '</option>').join('') + '</select>';
   if (c.data) h += '<label>Data</label><input id="e_data" type="date" value="' + esc((i.dades || {}).data || '') + '">';
   if (c.dia) h += '<label>Dia</label><select id="e_dia"><option value="">Sense dia (proposta)</option>' + DIES.map(d => '<option ' + ((i.dades || {}).dia === d ? 'selected' : '') + '>' + d + '</option>').join('') + '</select>';
-  if (!isList) h += '<label>Notes</label><textarea id="e_notes">' + esc(i.notes) + '</textarea>';
+  if (!isList) h += '<label>' + (i.llista === 'acudits' ? 'Continuació' : 'Notes') + '</label><textarea id="e_notes">' + esc(i.notes) + '</textarea>';
   if (i.notes && /https?:/.test(i.notes)) h += '<div class="note">' + linkify(i.notes.match(/https?:\/\/[^\s)\]"]+/g).join('\n')) + '</div>';
   h += '<button class="btn wide" onclick="saveEdit(\'' + id + '\')">Guardar</button><button class="btn del wide" onclick="delItem(\'' + id + '\')">Esborrar</button>';
   return h;
@@ -408,6 +411,42 @@ function saveEdit(id) {
 function delItem(id) {
   if (!confirm('Esborrar «' + items[id].text + '»?')) return;
   const i = items[id]; i.esborrat = 1; save(i); history.back();
+}
+
+// ---------- Acudits ----------
+// estat 0 = per contar, 1 = ja contat. text = primera línia, notes = la resta.
+function pickJoke() {
+  const a = all('acudits'), fresh = a.filter(i => i.estat !== 1);
+  const pool = (fresh.length ? fresh : a).filter(i => i.id !== ui.joke);
+  ui.joke = pool.length ? pool[Math.floor(Math.random() * pool.length)].id : (a[0] || {}).id;
+  render();
+}
+function jokeTold(id) { const i = items[id]; i.estat = 1; ui.joke = ''; save(i); }
+function jokesReset() { if (!confirm('Tornar a posar tots els acudits com a no contats?')) return; all('acudits').forEach(i => { i.estat = 0; i.actualitzat = Date.now(); items[i.id] = i; pending[i.id] = JSON.parse(JSON.stringify(i)); }); persist(); render(); later(); }
+function addJoke() {
+  const v = $('#nou').value.trim(); if (!v) return;
+  const [first, ...rest] = v.split('\n');
+  ui.q = ''; create('acudits', first, { notes: rest.join('\n').trim() });
+}
+function jokes() {
+  const a = all('acudits'), fresh = a.filter(i => i.estat !== 1), told = a.filter(i => i.estat === 1);
+  let h = header('Acudits', '');
+  const cur = items[ui.joke];
+  if (cur && !cur.esborrat) {
+    h += '<div class="joke">' + esc(cur.text) + (cur.notes ? '\n' + esc(cur.notes) : '') + (cur.estat === 1 ? '\n<span class="mut">(ja contat)</span>' : '') + '</div>' +
+      '<div class="duo">' + (cur.estat !== 1 ? '<button class="btn" onclick="jokeTold(\'' + cur.id + '\')">✓ Contat</button>' : '') + '<button class="btn sec" onclick="pickJoke()">🎲 Un altre</button></div>';
+  } else if (a.length) {
+    h += '<button class="btn wide" style="font-size:20px;padding:20px" onclick="pickJoke()">🎲 Acudit a l\'atzar</button>' +
+      '<p class="mut" style="text-align:center">' + (fresh.length ? fresh.length + ' per contar · ' + told.length + ' ja contats' : 'Ja els heu contat tots!') + '</p>';
+  }
+  h += '<h2>Afegir</h2><div class="add"><textarea id="nou" rows="2" style="min-height:56px" placeholder="Escriu un acudit…" oninput="ui.q=this.value">' + esc(ui.q) + '</textarea><button class="btn" onclick="addJoke()">+</button></div>';
+  if (fresh.length) h += '<h2>Per contar (' + fresh.length + ')</h2>' + fresh.map(i => rowSimple(i, SIMPLE.acudits)).join('');
+  if (!a.length) h += '<div class="empty">Encara no hi ha cap acudit. Afegiu-ne un!</div>';
+  if (told.length) {
+    h += '<button class="btn sec wide" onclick="ui.showDone=!ui.showDone;render()">' + (ui.showDone ? 'Amagar' : 'Mostrar') + ' els ja contats (' + told.length + ')</button>';
+    if (ui.showDone) h += told.map(i => rowSimple(i, SIMPLE.acudits)).join('') + '<button class="btn sec wide" onclick="jokesReset()">Tornar a començar (tots per contar)</button>';
+  }
+  return h;
 }
 
 // ---------- Configuració ----------
@@ -439,6 +478,7 @@ function render(keepFocus) {
   else if (p[0] === 'menu') h = menuMenu();
   else if (p[0] === 'regals') h = regals();
   else if (p[0] === 'l' && WIP.includes(p[1])) h = header(SIMPLE[p[1]].t, '') + '<div class="lock"><span>🚧</span><p><b>EN CONSTRUCCIÓ</b></p><p class="mut">Ho anirem fent pas a pas.</p></div>';
+  else if (p[0] === 'l' && p[1] === 'acudits') h = jokes();
   else if (p[0] === 'l' && SIMPLE[p[1]]) h = simple(p[1], SIMPLE[p[1]].t, ['receptes', 'menu-poblet', 'menu-beni'].includes(p[1]) ? 'menu' : '');
   else if (p[0] === 'llistes') h = lists();
   else if (p[0] === 'llista') { const x = items[p[1]]; h = x ? simple(x.dades.lid, nice(x.text), 'llistes').replace('<h1>', '<h1 onclick="go(\'edit/' + x.id + '\')">') : home(); }
