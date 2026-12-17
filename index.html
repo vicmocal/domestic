@@ -239,7 +239,7 @@ function shopAdd(s) {
   const nq = norm(q);
   const nMarc = pend(s).length;
   let h = header('Llista · ' + SHOPS[s], 'compra/' + s) +
-    '<div class="tabs"><button class="' + (mode === 'lupa' ? 'act' : '') + '" onclick="LS.set(\'addMode\',\'lupa\');render()">🔍 Buscar</button><button class="' + (mode === 'llista' ? 'act' : '') + '" onclick="LS.set(\'addMode\',\'llista\');ui.q=\'\';render()">📋 Tots els productes</button><button class="' + (mode === 'marcats' ? 'act' : '') + '" onclick="LS.set(\'addMode\',\'marcats\');ui.q=\'\';render()">✅ Per comprar (' + nMarc + ')</button></div>';
+    '<div class="tabs"><button class="' + (mode === 'lupa' ? 'act' : '') + '" onclick="LS.set(\'addMode\',\'lupa\');render()">🔍 Buscar</button><button class="' + (mode === 'llista' ? 'act' : '') + '" onclick="LS.set(\'addMode\',\'llista\');ui.q=\'\';render()">📋 Tot</button><button class="' + (mode === 'marcats' ? 'act' : '') + '" onclick="LS.set(\'addMode\',\'marcats\');ui.q=\'\';render()">✅ Comprar (' + nMarc + ')</button></div>';
   const src = mode === 'marcats' ? pend(s) : all(s);
   const secs = SECS.filter(x => src.some(i => (i.seccio || 'Altres') === x)).concat([...new Set(src.map(i => i.seccio || 'Altres'))].filter(x => !SECS.includes(x)));
   if (ui.grup && !secs.includes(ui.grup)) ui.grup = '';

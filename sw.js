@@ -1,4 +1,4 @@
-const V = 'domestic-v11-llista';
+const V = 'domestic-v12-noms';
 const SHELL = ['./', 'index.html', 'manifest.json', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 // Baixa sempre del servidor (no de la memòria cau del navegador) per a tindre l'última versió.
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' }))))); self.skipWaiting(); });
