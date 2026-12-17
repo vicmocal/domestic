@@ -62,6 +62,7 @@ label{display:block;font-size:13px;color:var(--mut);margin:14px 0 6px}
 .duo{display:flex;gap:10px}.duo .btn{flex:1}
 .lock span{font-size:56px;display:block;margin-bottom:10px}
 .mut{color:var(--mut);font-size:14px}
+.tile.ample{grid-column:span 2;min-height:72px}
 .logo{width:32px;height:32px;border-radius:8px;background:#fff;object-fit:contain;display:block}
 .tile.verd{background:var(--acc);color:#fff}
 .tile.verd small{color:rgba(255,255,255,.85)}
@@ -200,8 +201,7 @@ function shopMenu(s) {
   const p = pend(s);
   const t = (h, ic, name, sub) => '<button class="tile" onclick="go(\'' + h + '\')"><span>' + ic + '</span><div>' + name + (sub ? '<br><small>' + sub + '</small>' : '') + '</div></button>';
   return header(SHOPS[s], '') + '<div class="grid">' +
-    t('compra/' + s + '/afegir', '➕', 'Afegir') +
-    t('compra/' + s + '/llista', '📝', 'Llista', p.length ? p.length + ' per comprar' : 'Buida') +
+    t('compra/' + s + '/afegir', '📝', 'Llista de la compra', p.length ? p.length + ' per comprar' : 'Buida').replace('class="tile"', 'class="tile ample"') +
     TENDES.map(n => { const k = p.filter(i => tendaOf(i) === n).length; const b = t('compra/' + s + '/t/' + n, logo(n), n, k ? k + ' per comprar' : ''); return k ? b.replace('class="tile"', 'class="tile verd"') : b; }).join('') + '</div>';
 }
 function shopTendes(s) {
@@ -237,9 +237,12 @@ function shopAdd(s) {
   const q = pq.nom.toLowerCase();
   const norm = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const nq = norm(q);
-  let h = header('Afegir · ' + SHOPS[s], 'compra/' + s) +
-    '<div class="tabs"><button class="' + (mode === 'lupa' ? 'act' : '') + '" onclick="LS.set(\'addMode\',\'lupa\');render()">🔍 Buscar</button><button class="' + (mode === 'llista' ? 'act' : '') + '" onclick="LS.set(\'addMode\',\'llista\');ui.q=\'\';render()">📋 Llista completa</button></div>';
-  const secs = SECS.filter(x => all(s).some(i => (i.seccio || 'Altres') === x)).concat([...new Set(all(s).map(i => i.seccio || 'Altres'))].filter(x => !SECS.includes(x)));
+  const nMarc = pend(s).length;
+  let h = header('Llista · ' + SHOPS[s], 'compra/' + s) +
+    '<div class="tabs"><button class="' + (mode === 'lupa' ? 'act' : '') + '" onclick="LS.set(\'addMode\',\'lupa\');render()">🔍 Buscar</button><button class="' + (mode === 'llista' ? 'act' : '') + '" onclick="LS.set(\'addMode\',\'llista\');ui.q=\'\';render()">📋 Tots els productes</button><button class="' + (mode === 'marcats' ? 'act' : '') + '" onclick="LS.set(\'addMode\',\'marcats\');ui.q=\'\';render()">✅ Per comprar (' + nMarc + ')</button></div>';
+  const src = mode === 'marcats' ? pend(s) : all(s);
+  const secs = SECS.filter(x => src.some(i => (i.seccio || 'Altres') === x)).concat([...new Set(src.map(i => i.seccio || 'Altres'))].filter(x => !SECS.includes(x)));
+  if (ui.grup && !secs.includes(ui.grup)) ui.grup = '';
   const inSec = i => !ui.grup || (i.seccio || 'Altres') === ui.grup;
   h += '<div class="tabs"><button class="' + (!ui.grup ? 'act' : '') + '" onclick="ui.grup=\'\';render()">Tots els tipus</button>' + secs.map(x => '<button class="' + (ui.grup === x ? 'act' : '') + '" data-g="' + esc(x) + '" onclick="ui.grup=this.dataset.g;render()">' + esc(x) + '</button>').join('') + '</div>';
   const row = i => '<div class="row ' + (i.estat ? 'on' : '') + '" onclick="toggleNeed(\'' + i.id + '\',\'' + pq.tenda + '\')"><div class="chk">' + (i.estat ? '✓' : '') + '</div><div class="t"><div>' + esc(i.text) + '</div>' + (tendaOf(i) ? '<div class="sub">' + esc(tendaOf(i)) + '</div>' : '') + '</div><button class="icon" style="font-size:16px;color:var(--mut)" onclick="event.stopPropagation();go(\'edit/' + i.id + '\')">✎</button></div>';
@@ -254,8 +257,10 @@ function shopAdd(s) {
     else if (!found.some(i => norm(i.text) === nq)) h += '<button class="btn sec wide" onclick="ui.showNew=true;render()">No és cap d\'aquests: crear «' + esc(pq.nom) + '»</button>';
     return h;
   }
-  h += '<p class="mut">Toca per posar-ho o llevar-ho de la llista.</p>';
-  for (const [sec, arr] of bySec(all(s).filter(inSec))) h += '<h2>' + esc(sec) + '</h2>' + arr.map(row).join('');
+  const base = mode === 'marcats' ? pend(s) : all(s);
+  if (mode === 'marcats' && !nMarc) return h + '<div class="empty">No hi ha res per comprar.</div>';
+  h += '<p class="mut">' + (mode === 'marcats' ? 'Toca un producte per llevar-lo de la llista.' : 'Toca per posar-ho o llevar-ho de la llista.') + '</p>';
+  for (const [sec, arr] of bySec(base.filter(inSec))) h += '<h2>' + esc(sec) + '</h2>' + arr.map(row).join('');
   if (!all(s).length) h += '<div class="empty">Encara no hi ha productes.</div>';
   return h;
 }
