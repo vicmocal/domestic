@@ -62,6 +62,7 @@ label{display:block;font-size:13px;color:var(--mut);margin:14px 0 6px}
 .duo{display:flex;gap:10px}.duo .btn{flex:1}
 .lock span{font-size:56px;display:block;margin-bottom:10px}
 .mut{color:var(--mut);font-size:14px}
+.logo{width:32px;height:32px;border-radius:8px;background:#fff;object-fit:contain;display:block}
 .tile.verd{background:var(--acc);color:#fff}
 .tile.verd small{color:rgba(255,255,255,.85)}
 .chips{display:flex;gap:4px;flex-wrap:wrap}
@@ -190,18 +191,18 @@ function home() {
 }
 
 const TENDES = ['Consum', 'Mercadona', 'Lidl', 'Carrefour'];
+const LOGOS = { Consum: 'https://www.consum.es/sites/default/files/favicon-consum_0.png', Mercadona: 'https://www.mercadona.es/favicon.ico', Lidl: 'https://www.lidl.es/apple-touch-icon.png', Carrefour: 'https://www.carrefour.es/favicon.ico' };
+const logo = n => LOGOS[n] ? '<img class="logo" src="' + LOGOS[n] + '" alt="" referrerpolicy="no-referrer" onerror="this.replaceWith(\'🏪\')">' : '🏪';
 const DEF_TENDA = { poblet: 'Consum', beni: 'Mercadona' };
 const tendaOf = i => (i.dades && i.dades.tenda) || '';
 const pend = s => all(s).filter(i => i.estat > 0);
 function shopMenu(s) {
   const p = pend(s);
-  const sense = all(s).filter(i => !tendaOf(i)).length;
   const t = (h, ic, name, sub) => '<button class="tile" onclick="go(\'' + h + '\')"><span>' + ic + '</span><div>' + name + (sub ? '<br><small>' + sub + '</small>' : '') + '</div></button>';
   return header(SHOPS[s], '') + '<div class="grid">' +
     t('compra/' + s + '/afegir', '➕', 'Afegir') +
     t('compra/' + s + '/llista', '📝', 'Llista', p.length ? p.length + ' per comprar' : 'Buida') +
-    TENDES.map(n => { const k = p.filter(i => tendaOf(i) === n).length; const b = t('compra/' + s + '/t/' + n, '🏪', n, k ? k + ' per comprar' : ''); return k ? b.replace('class="tile"', 'class="tile verd"') : b; }).join('') + '</div>' +
-    (sense ? '<button class="btn sec wide" onclick="go(\'compra/' + s + '/tendes\')">🏷️ Assignar tenda als productes (' + sense + ' sense tenda)</button>' : '<button class="btn sec wide" onclick="go(\'compra/' + s + '/tendes\')">🏷️ Tenda de cada producte</button>');
+    TENDES.map(n => { const k = p.filter(i => tendaOf(i) === n).length; const b = t('compra/' + s + '/t/' + n, logo(n), n, k ? k + ' per comprar' : ''); return k ? b.replace('class="tile"', 'class="tile verd"') : b; }).join('') + '</div>';
 }
 function shopTendes(s) {
   const nomes = LS.get('tendesNomes', true);
@@ -220,7 +221,7 @@ function shopTendes(s) {
 }
 function setTenda(id, n) { const i = items[id]; i.dades = Object.assign({}, i.dades); i.dades.tenda = i.dades.tenda === n ? '' : n; tocats.add(i.id); save(i); }
 const tocats = new Set();
-function bySec(arr) { return [...groupBy(arr, i => i.seccio || 'Altres')].sort((a, b) => SECS.indexOf(a[0]) - SECS.indexOf(b[0])); }
+function bySec(arr) { return [...groupBy(arr, i => i.seccio || 'Altres')].sort((a, b) => SECS.indexOf(a[0]) - SECS.indexOf(b[0])).map(([k, v]) => [k, v.sort((x, y) => x.text.localeCompare(y.text, 'ca', { sensitivity: 'base' }))]); }
 function selOpts(list, cur, none) { return (none !== undefined ? '<option value="">' + none + '</option>' : '') + list.map(x => '<option ' + (x === cur ? 'selected' : '') + '>' + esc(x) + '</option>').join(''); }
 
 // "pa a tallades lidl" -> { nom: 'pa a tallades', tenda: 'Lidl' }
