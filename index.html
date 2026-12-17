@@ -519,7 +519,15 @@ function enganxaEnllac() {
 }
 window.addEventListener('hashchange', () => { if (/^#\/?connecta\?/.test(location.hash)) { connectaDesDeEnllac(); sync(); } render(); });
 render(); showStatus(); sync();
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  // Quan hi ha una versió nova de l'app, s'instal·la sola i la pàgina es recarrega.
+  const teniaVersio = !!navigator.serviceWorker.controller;
+  let recarregat = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (teniaVersio && !recarregat) { recarregat = true; location.reload(); } });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update(); });
+  });
+}
 </script>
 </body>
 </html>
