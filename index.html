@@ -179,58 +179,77 @@ function home() {
     t('llistes', '📋', 'Altres llistes') + '</div>';
 }
 
+const TENDES = ['Consum', 'Mercadona', 'Lidl', 'Carrefour'];
+const tendaOf = i => (i.dades && i.dades.tenda) || '';
+const pend = s => all(s).filter(i => i.estat > 0);
 function shopMenu(s) {
-  const n = all(s).filter(i => i.estat === 1).length;
-  return header(SHOPS[s], '') + '<div class="big">' +
-    '<button class="tile" onclick="go(\'compra/' + s + '/afegir\')"><span>➕</span><div>Afegir</div></button>' +
-    '<button class="tile" onclick="go(\'compra/' + s + '/tenda\')"><span>🏪</span><div>Tenda<br><small>Mode compra: ratlla el que agafes</small></div></button>' +
-    '<button class="tile" onclick="go(\'compra/' + s + '/llista\')"><span>📝</span><div>Llista<br><small>' + (n ? n + ' productes per comprar' : 'Buida') + '</small></div></button></div>';
+  const p = pend(s);
+  const t = (h, ic, name, sub) => '<button class="tile" onclick="go(\'' + h + '\')"><span>' + ic + '</span><div>' + name + (sub ? '<br><small>' + sub + '</small>' : '') + '</div></button>';
+  return header(SHOPS[s], '') + '<div class="grid">' +
+    t('compra/' + s + '/afegir', '➕', 'Afegir') +
+    t('compra/' + s + '/llista', '📝', 'Llista', p.length ? p.length + ' per comprar' : 'Buida') +
+    TENDES.map(n => { const k = p.filter(i => tendaOf(i) === n).length; return t('compra/' + s + '/t/' + n, '🏪', n, k ? k + ' per comprar' : ''); }).join('') + '</div>';
 }
 function bySec(arr) { return [...groupBy(arr, i => i.seccio || 'Altres')].sort((a, b) => SECS.indexOf(a[0]) - SECS.indexOf(b[0])); }
+function selOpts(list, cur, none) { return (none !== undefined ? '<option value="">' + none + '</option>' : '') + list.map(x => '<option ' + (x === cur ? 'selected' : '') + '>' + esc(x) + '</option>').join(''); }
 
 function shopAdd(s) {
+  const mode = LS.get('addMode', 'lupa');
   const q = ui.q.trim().toLowerCase();
-  const list = all(s).filter(i => !q || i.text.toLowerCase().includes(q));
-  const exact = all(s).some(i => i.text.toLowerCase() === q);
+  const norm = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const nq = norm(q);
   let h = header('Afegir · ' + SHOPS[s], 'compra/' + s) +
-    '<div class="add"><input id="q" placeholder="Busca o escriu un producte" value="' + esc(ui.q) + '" oninput="ui.q=this.value;render(true)" autocomplete="off"></div>';
-  if (q && !exact) h += '<button class="btn wide" style="margin:0 0 8px" onclick="newProduct(\'' + s + '\')">Afegir «' + esc(ui.q.trim()) + '» com a producte nou</button>';
-  h += '<p class="mut">Toca un producte per posar-lo o llevar-lo de la llista.</p>';
-  for (const [sec, arr] of bySec(list)) {
-    h += '<h2>' + esc(sec) + '</h2>' + arr.map(i => '<div class="row ' + (i.estat ? 'on' : '') + '" onclick="toggleNeed(\'' + i.id + '\')"><div class="chk">' + (i.estat ? '✓' : '') + '</div><div class="t"><div>' + esc(i.text) + '</div></div><button class="icon" style="font-size:16px;color:var(--mut)" onclick="event.stopPropagation();go(\'edit/' + i.id + '\')">✎</button></div>').join('');
+    '<div class="tabs"><button class="' + (mode === 'lupa' ? 'act' : '') + '" onclick="LS.set(\'addMode\',\'lupa\');render()">🔍 Buscar</button><button class="' + (mode === 'llista' ? 'act' : '') + '" onclick="LS.set(\'addMode\',\'llista\');ui.q=\'\';render()">📋 Llista completa</button></div>';
+  const row = i => '<div class="row ' + (i.estat ? 'on' : '') + '" onclick="toggleNeed(\'' + i.id + '\')"><div class="chk">' + (i.estat ? '✓' : '') + '</div><div class="t"><div>' + esc(i.text) + '</div>' + (tendaOf(i) ? '<div class="sub">' + esc(tendaOf(i)) + '</div>' : '') + '</div><button class="icon" style="font-size:16px;color:var(--mut)" onclick="event.stopPropagation();go(\'edit/' + i.id + '\')">✎</button></div>';
+  if (mode === 'lupa') {
+    h += '<div class="add"><input id="q" type="search" placeholder="🔍 Què vols afegir?" value="' + esc(ui.q) + '" oninput="ui.q=this.value;ui.showNew=false;render(true)" autocomplete="off" autofocus></div>';
+    if (!q) return h + '<p class="mut">Escriu el nom d\'un producte. Si no existeix, el podràs crear.</p>';
+    const found = all(s).filter(i => norm(i.text).includes(nq));
+    h += found.map(row).join('');
+    if (!found.length || ui.showNew) h += newForm(s, !found.length);
+    else if (!found.some(i => norm(i.text) === nq)) h += '<button class="btn sec wide" onclick="ui.showNew=true;render()">No és cap d\'aquests: crear «' + esc(ui.q.trim()) + '»</button>';
+    return h;
   }
-  if (!list.length && !q) h += '<div class="empty">Encara no hi ha productes.</div>';
+  h += '<p class="mut">Toca per posar-ho o llevar-ho de la llista.</p>';
+  for (const [sec, arr] of bySec(all(s))) h += '<h2>' + esc(sec) + '</h2>' + arr.map(row).join('');
+  if (!all(s).length) h += '<div class="empty">Encara no hi ha productes.</div>';
   return h;
+}
+function newForm(s, none) {
+  return '<div class="note" style="margin-top:16px"><b>' + (none ? 'No hi ha cap producte així. ' : '') + 'Crear «' + esc(ui.q.trim()) + '»</b>' +
+    '<label>Tenda</label><select id="n_tenda">' + selOpts(TENDES, LS.get('lastTenda', ''), 'Qualsevol') + '</select>' +
+    '<label>Secció</label><select id="n_sec">' + selOpts(SECS, 'Altres') + '</select>' +
+    '<button class="btn wide" onclick="newProduct(\'' + s + '\')">Crear i afegir a la llista</button></div>';
 }
 function toggleNeed(id) { const i = items[id]; i.estat = i.estat ? 0 : 1; save(i); }
 function newProduct(s) {
-  const sec = prompt('Secció (' + SECS.join(', ') + ')', 'Altres');
-  if (sec === null) return;
-  create(s, ui.q, { estat: 1, seccio: SECS.find(x => x.toLowerCase() === sec.trim().toLowerCase()) || sec.trim() || 'Altres' });
-  ui.q = ''; render();
+  const tenda = $('#n_tenda').value; LS.set('lastTenda', tenda);
+  create(s, ui.q, { estat: 1, seccio: $('#n_sec').value, dades: { tenda } });
+  ui.q = ''; ui.showNew = false; render(); const e = $('#q'); if (e) e.focus();
 }
 
 function shopList(s) {
-  const list = all(s).filter(i => i.estat > 0);
+  const list = pend(s);
   let h = header('Llista · ' + SHOPS[s], 'compra/' + s);
   if (!list.length) return h + '<div class="empty">La llista està buida.<br><br><button class="btn" onclick="go(\'compra/' + s + '/afegir\')">Afegir productes</button></div>';
-  h += '<p class="mut">' + list.length + ' productes. Toca per llevar-lo de la llista.</p>';
-  for (const [sec, arr] of bySec(list)) h += '<h2>' + esc(sec) + '</h2>' + arr.map(i => '<div class="row" onclick="unNeed(\'' + i.id + '\')"><div class="t"><div>' + esc(i.text) + '</div>' + (i.notes ? '<div class="sub">' + esc(i.notes.slice(0, 80)) + '</div>' : '') + '</div><span style="color:var(--mut)">✕</span></div>').join('');
+  h += '<p class="mut">' + list.length + ' per comprar. Toca ✕ per llevar-lo, o el nom per canviar la tenda.</p>';
+  for (const t of [...TENDES, '']) {
+    const arr = list.filter(i => tendaOf(i) === t); if (!arr.length) continue;
+    h += '<h2>' + (t || 'Qualsevol tenda') + '</h2>' + arr.map(i => '<div class="row ' + (i.estat === 2 ? 'done' : '') + '"><div class="t" onclick="go(\'edit/' + i.id + '\')"><div>' + esc(i.text) + '</div>' + (i.notes ? '<div class="sub">' + esc(i.notes.slice(0, 80)) + '</div>' : '') + '</div><button class="icon" style="color:var(--mut);font-size:18px" onclick="unNeed(\'' + i.id + '\')">✕</button></div>').join('');
+  }
   return h;
 }
 function unNeed(id) { const i = items[id]; i.estat = 0; save(i); }
 
-function shopStore(s) {
-  const list = all(s).filter(i => i.estat > 0);
-  const got = list.filter(i => i.estat === 2).length;
-  let h = header('Tenda · ' + SHOPS[s], 'compra/' + s);
-  if (!list.length) return h + '<div class="empty">No hi ha res per comprar.</div>';
-  h += '<p class="mut">' + got + ' de ' + list.length + ' al carro</p><div class="store">';
-  for (const [sec, arr] of bySec(list)) {
-    arr.sort((a, b) => (a.estat - b.estat));
-    h += '<h2>' + esc(sec) + '</h2>' + arr.map(i => '<div class="row ' + (i.estat === 2 ? 'on done' : '') + '" onclick="toggleCart(\'' + i.id + '\')"><div class="chk">' + (i.estat === 2 ? '✓' : '') + '</div><div class="t"><div>' + esc(i.text) + '</div>' + (i.notes ? '<div class="sub">' + esc(i.notes.slice(0, 80)) + '</div>' : '') + '</div></div>').join('');
-  }
-  h += '</div>';
+function shopStore(s, tenda) {
+  const list = pend(s).filter(i => tendaOf(i) === tenda);
+  const any = pend(s).filter(i => !tendaOf(i));
+  const got = list.concat(any).filter(i => i.estat === 2).length;
+  let h = header(tenda + ' · ' + SHOPS[s], 'compra/' + s);
+  const rows = arr => bySec(arr).map(([sec, a]) => { a.sort((x, y) => x.estat - y.estat); return '<h2>' + esc(sec) + '</h2>' + a.map(i => '<div class="row ' + (i.estat === 2 ? 'on done' : '') + '" onclick="toggleCart(\'' + i.id + '\')"><div class="chk">' + (i.estat === 2 ? '✓' : '') + '</div><div class="t"><div>' + esc(i.text) + '</div>' + (i.notes ? '<div class="sub">' + esc(i.notes.slice(0, 80)) + '</div>' : '') + '</div></div>').join(''); }).join('');
+  if (!list.length && !any.length) return h + '<div class="empty">No hi ha res per comprar a ' + esc(tenda) + '.</div>';
+  h += '<p class="mut">' + got + ' de ' + (list.length + any.length) + ' al carro</p><div class="store">' + rows(list) + '</div>';
+  if (any.length) h += '<h2 style="margin-top:30px;color:var(--fg)">També a qualsevol tenda</h2><div class="store">' + rows(any) + '</div>';
   if (got) h += '<button class="btn wide" onclick="finishShop(\'' + s + '\')">Acabar la compra (' + got + ')</button>';
   return h;
 }
@@ -338,7 +357,9 @@ function edit(id) {
       '<button class="btn sec wide" onclick="ui.editing=true;render()">Editar</button>';
   }
   h += '<label>Nom</label><input id="e_text" value="' + esc(i.text) + '">';
-  if (isShop || c.grup) h += '<label>' + (isShop ? 'Secció' : c.grup) + '</label><input id="e_sec" list="secs" value="' + esc(i.seccio) + '"><datalist id="secs">' + secs.map(s => '<option value="' + esc(s) + '">').join('') + '</datalist>';
+  if (isShop) h += '<label>Secció</label><select id="e_sec">' + selOpts(SECS.includes(i.seccio) ? SECS : SECS.concat(i.seccio), i.seccio || 'Altres') + '</select>';
+  else if (c.grup) h += '<label>' + c.grup + '</label><input id="e_sec" list="secs" value="' + esc(i.seccio) + '"><datalist id="secs">' + secs.map(s => '<option value="' + esc(s) + '">').join('') + '</datalist>';
+  if (isShop) h += '<label>Tenda</label><select id="e_tenda">' + selOpts(TENDES, (i.dades || {}).tenda || '', 'Qualsevol') + '</select>';
   if (c.qui) h += '<label>Qui</label><select id="e_qui"><option value="">Ningú en concret</option>' + ['Víc', 'Vero', 'Els dos'].map(q => '<option ' + ((i.dades || {}).qui === q ? 'selected' : '') + '>' + q + '</option>').join('') + '</select>';
   if (c.data) h += '<label>Data</label><input id="e_data" type="date" value="' + esc((i.dades || {}).data || '') + '">';
   if (c.dia) h += '<label>Dia</label><select id="e_dia"><option value="">Sense dia (proposta)</option>' + DIES.map(d => '<option ' + ((i.dades || {}).dia === d ? 'selected' : '') + '>' + d + '</option>').join('') + '</select>';
@@ -353,7 +374,7 @@ function saveEdit(id) {
   if (v('#e_sec') !== undefined) i.seccio = v('#e_sec').trim();
   if (v('#e_notes') !== undefined) i.notes = v('#e_notes');
   i.dades = Object.assign({}, i.dades);
-  for (const k of ['qui', 'data', 'dia']) if (v('#e_' + k) !== undefined) i.dades[k] = v('#e_' + k);
+  for (const k of ['qui', 'data', 'dia', 'tenda']) if (v('#e_' + k) !== undefined) i.dades[k] = v('#e_' + k);
   ui.editing = false; save(i); history.back();
 }
 function delItem(id) {
@@ -381,7 +402,7 @@ function render(keepFocus) {
   const p = r.split('/');
   let h;
   if (!r) h = home();
-  else if (p[0] === 'compra' && SHOPS[p[1]]) h = p[2] === 'afegir' ? shopAdd(p[1]) : p[2] === 'tenda' ? shopStore(p[1]) : p[2] === 'llista' ? shopList(p[1]) : shopMenu(p[1]);
+  else if (p[0] === 'compra' && SHOPS[p[1]]) h = p[2] === 'afegir' ? shopAdd(p[1]) : p[2] === 't' && TENDES.includes(decodeURIComponent(p[3] || '')) ? shopStore(p[1], decodeURIComponent(p[3])) : p[2] === 'llista' ? shopList(p[1]) : shopMenu(p[1]);
   else if (p[0] === 'menu') h = menuMenu();
   else if (p[0] === 'regals') h = regals();
   else if (p[0] === 'l' && WIP.includes(p[1])) h = header(SIMPLE[p[1]].t, '') + '<div class="lock"><span>🚧</span><p><b>EN CONSTRUCCIÓ</b></p><p class="mut">Ho anirem fent pas a pas.</p></div>';
