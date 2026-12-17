@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="DomesTIC">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>DomesTIC</title>
+<style>
+:root{--fg:#1d1d1f;--mut:#8a8a8e;--line:#e8e8ec;--bg:#fff;--soft:#f5f5f7;--acc:#2f7d5b;--warn:#c0392b}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+#app{max-width:560px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 40px)}
+header{display:flex;align-items:center;gap:8px;min-height:44px;margin-bottom:12px}
+header h1{font-size:20px;font-weight:600;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.back,.icon{border:0;background:none;font-size:22px;padding:6px 8px;color:var(--fg);cursor:pointer;line-height:1}
+.brand{text-align:center;margin:28px 0 26px}
+.brand h1{font-size:34px;letter-spacing:-.5px;margin:0;font-weight:700}
+.brand h1 b{color:var(--acc)}
+.brand p{margin:2px 0 0;color:var(--mut)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.tile{border:0;background:var(--soft);border-radius:18px;padding:18px 14px;text-align:left;font-size:16px;font-weight:600;color:var(--fg);min-height:92px;display:flex;flex-direction:column;justify-content:space-between;cursor:pointer}
+.tile span{font-size:26px}
+.tile small{font-weight:400;color:var(--mut);font-size:13px}
+.big{display:flex;flex-direction:column;gap:12px}
+.big .tile{min-height:72px;flex-direction:row;align-items:center;gap:14px;justify-content:flex-start}
+.row{display:flex;align-items:center;gap:10px;padding:12px 2px;border-bottom:1px solid var(--line);cursor:pointer}
+.row .t{flex:1;min-width:0}
+.row .t div{overflow-wrap:anywhere}
+.row .sub{font-size:13px;color:var(--mut)}
+.chk{width:24px;height:24px;border-radius:50%;border:2px solid #c7c7cc;flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font-size:14px}
+.on .chk{background:var(--acc);border-color:var(--acc)}
+.done .t{color:var(--mut);text-decoration:line-through}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin:22px 0 4px;font-weight:600}
+input,textarea,select{width:100%;font:inherit;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--soft);color:var(--fg)}
+textarea{min-height:140px;resize:vertical}
+label{display:block;font-size:13px;color:var(--mut);margin:14px 0 6px}
+.add{display:flex;gap:8px;margin-bottom:8px}
+.add input{flex:1}
+.btn{border:0;border-radius:12px;background:var(--acc);color:#fff;font:inherit;font-weight:600;padding:12px 16px;cursor:pointer}
+.btn.sec{background:var(--soft);color:var(--fg)}
+.btn.del{background:none;color:var(--warn)}
+.btn.wide{width:100%;margin-top:16px}
+.pill{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;background:var(--soft);color:var(--mut);margin-left:6px}
+.empty{color:var(--mut);text-align:center;padding:40px 0}
+.status{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 10px);font-size:12px;color:var(--mut);background:rgba(255,255,255,.92);padding:4px 10px;border-radius:99px;border:1px solid var(--line)}
+.status.err{color:var(--warn)}
+.note{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--soft);border-radius:12px;padding:14px;margin-top:8px}
+.note a,.row a{color:var(--acc)}
+.tabs{display:flex;gap:6px;overflow-x:auto;margin:4px 0 8px;padding-bottom:4px}
+.tabs button{border:0;background:var(--soft);border-radius:99px;padding:6px 12px;font:inherit;font-size:14px;white-space:nowrap;color:var(--fg)}
+.tabs button.act{background:var(--fg);color:#fff}
+.store .row{padding:16px 2px;font-size:18px}
+.lock{text-align:center;padding:60px 0}
+.lock span{font-size:56px;display:block;margin-bottom:10px}
+.mut{color:var(--mut);font-size:14px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="status" class="status" hidden></div>
+<script>
+'use strict';
+// ---------- Emmagatzematge local i sincronització ----------
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem('dt_' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set(k, v) { localStorage.setItem('dt_' + k, JSON.stringify(v)); }
+};
+let items = LS.get('items', {});
+let pending = LS.get('pending', {});
+let since = LS.get('since', 0);
+let cfg = LS.get('cfg', { url: '', key: '' });
+let syncing = false, syncAgain = false, lastErr = '', syncTimer = null;
+
+function persist() { LS.set('items', items); LS.set('pending', pending); LS.set('since', since); }
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+function all(llista) {
+  return Object.values(items).filter(i => i.llista === llista && !i.esborrat).sort((a, b) => (a.pos - b.pos) || a.text.localeCompare(b.text));
+}
+function save(it) {
+  it.actualitzat = Date.now();
+  items[it.id] = it;
+  pending[it.id] = JSON.parse(JSON.stringify(it));
+  persist(); render(); later();
+}
+function create(llista, text, extra) {
+  const max = all(llista).reduce((m, i) => Math.max(m, i.pos || 0), 0);
+  const it = Object.assign({ id: uid(), llista, text: text.trim(), seccio: '', notes: '', estat: 0, pos: max + 10, dades: {}, esborrat: 0 }, extra || {});
+  save(it); return it;
+}
+function later() { clearTimeout(syncTimer); syncTimer = setTimeout(sync, 600); }
+
+async function sync() {
+  if (!cfg.url || !cfg.key) { showStatus(); return; }
+  if (syncing) { syncAgain = true; return; }
+  syncing = true; showStatus();
+  const sent = Object.values(pending);
+  try {
+    const r = await fetch(cfg.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key: cfg.key, since, changes: sent }) });
+    const j = await r.json();
+    if (!j.ok) throw new Error(j.error === 'clau' ? 'Clau incorrecta' : 'Error del servidor');
+    for (const s of sent) { const p = pending[s.id]; if (p && p.actualitzat === s.actualitzat) delete pending[s.id]; }
+    for (const it of j.items) {
+      const p = pending[it.id];
+      if (!p || it.actualitzat >= p.actualitzat) { items[it.id] = it; if (p) delete pending[it.id]; }
+    }
+    since = j.now; lastErr = ''; persist(); render();
+  } catch (e) {
+    lastErr = navigator.onLine ? (e.message || 'Error de connexió') : 'Sense connexió';
+  }
+  syncing = false; showStatus();
+  if (syncAgain) { syncAgain = false; sync(); }
+}
+function showStatus() {
+  const el = document.getElementById('status');
+  const n = Object.keys(pending).length;
+  let t = '', err = false;
+  if (!cfg.url) { t = 'Sense connectar · ⚙︎'; }
+  else if (syncing) t = 'Sincronitzant…';
+  else if (lastErr) { t = lastErr + (n ? ' · ' + n + ' pendents' : ''); err = true; }
+  else if (n) t = n + ' canvis pendents';
+  else t = 'Sincronitzat';
+  el.textContent = t; el.className = 'status' + (err ? ' err' : ''); el.hidden = false;
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
+window.addEventListener('online', sync);
+window.addEventListener('focus', sync);
+setInterval(() => { if (!document.hidden) sync(); }, 30000);
+
+// ---------- Utilitats ----------
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function linkify(s) {
+  return esc(s).replace(/\[([^\]]*)\]\((https?:[^)\s]+)(?:\s+&quot;[^&]*&quot;)?\)/g, '$2').replace(/(https?:\/\/[^\s<]+)/g, u => '<a href="' + u + '" target="_blank" rel="noopener">' + u.replace(/^https?:\/\/(www\.)?/, '').slice(0, 40) + '</a>');
+}
+const $ = s => document.querySelector(s);
+function go(h) { location.hash = h; }
+function header(title, back) {
+  return '<header><button class="back" onclick="history.length>1?history.back():go(\'' + (back || '') + '\')" aria-label="Enrere">‹</button><h1>' + esc(title) + '</h1></header>';
+}
+function groupBy(arr, f) { const m = new Map(); arr.forEach(x => { const k = f(x) || ''; if (!m.has(k)) m.set(k, []); m.get(k).push(x); }); return m; }
+
+// ---------- Seccions ----------
+const SHOPS = { poblet: 'Compra Poblet', beni: 'Compra Beni' };
+const SECS = ['Fruita i verdura', 'Per a picar', 'Fresc: carn, peix i pa', 'Despensa', 'Higiene', 'Begudes', 'Neteja', 'Esmorzar i làctics', 'Embotit i formatge', 'Altres'];
+const SIMPLE = {
+  tasques: { t: 'Tasques', check: true, qui: true, data: true },
+  converses: { t: 'Converses pendents', check: true, qui: true },
+  acudits: { t: 'Acudits', check: false },
+  piscina: { t: 'Manteniment piscina', check: true, data: true, stamp: true },
+  regals: { t: 'Regals', check: true, grup: 'Persona' },
+  receptes: { t: 'Receptari', check: false, grup: 'Categoria' },
+  'menu-poblet': { t: 'Menú Poblet', check: false, dia: true },
+  'menu-beni': { t: 'Menú Beni', check: false, dia: true }
+};
+const WIP = ['acudits', 'piscina'];
+const DIES = ['Dilluns', 'Dimarts', 'Dimecres', 'Dijous', 'Divendres', 'Dissabte', 'Diumenge'];
+let ui = { q: '', showDone: false, grup: '', unlocked: false };
+
+function home() {
+  const n = l => all(l).filter(i => i.estat === 1).length;
+  const t = (h, ic, name, sub) => '<button class="tile" onclick="go(\'' + h + '\')"><span>' + ic + '</span><div>' + name + (sub ? '<br><small>' + sub + '</small>' : '') + '</div></button>';
+  const np = n('poblet'), nb = n('beni');
+  const pend = l => all(l).filter(i => !i.estat).length;
+  return '<header><span style="flex:1"></span><button class="icon" onclick="go(\'config\')" aria-label="Configuració">⚙︎</button></header>' +
+    '<div class="brand"><h1>Domes<b>TIC</b></h1><p>El Poblet</p></div><div class="grid">' +
+    t('compra/poblet', '🛒', 'Compra Poblet', np ? np + ' per comprar' : '') +
+    t('compra/beni', '🧺', 'Compra Beni', nb ? nb + ' per comprar' : '') +
+    t('menu', '🍽️', 'Menú') +
+    t('l/acudits', '😄', 'Acudits') +
+    t('l/piscina', '🏊', 'Manteniment piscina') +
+    t('regals', '🎁', 'Regals', '🔒') +
+    t('l/tasques', '✅', 'Tasques', pend('tasques') ? pend('tasques') + ' pendents' : '') +
+    t('l/converses', '💬', 'Converses pendents', pend('converses') ? pend('converses') + ' pendents' : '') +
+    t('llistes', '📋', 'Altres llistes') + '</div>';
+}
+
+function shopMenu(s) {
+  const n = all(s).filter(i => i.estat === 1).length;
+  return header(SHOPS[s], '') + '<div class="big">' +
+    '<button class="tile" onclick="go(\'compra/' + s + '/afegir\')"><span>➕</span><div>Afegir</div></button>' +
+    '<button class="tile" onclick="go(\'compra/' + s + '/tenda\')"><span>🏪</span><div>Tenda<br><small>Mode compra: ratlla el que agafes</small></div></button>' +
+    '<button class="tile" onclick="go(\'compra/' + s + '/llista\')"><span>📝</span><div>Llista<br><small>' + (n ? n + ' productes per comprar' : 'Buida') + '</small></div></button></div>';
+}
+function bySec(arr) { return [...groupBy(arr, i => i.seccio || 'Altres')].sort((a, b) => SECS.indexOf(a[0]) - SECS.indexOf(b[0])); }
+
+function shopAdd(s) {
+  const q = ui.q.trim().toLowerCase();
+  const list = all(s).filter(i => !q || i.text.toLowerCase().includes(q));
+  const exact = all(s).some(i => i.text.toLowerCase() === q);
+  let h = header('Afegir · ' + SHOPS[s], 'compra/' + s) +
+    '<div class="add"><input id="q" placeholder="Busca o escriu un producte" value="' + esc(ui.q) + '" oninput="ui.q=this.value;render(true)" autocomplete="off"></div>';
+  if (q && !exact) h += '<button class="btn wide" style="margin:0 0 8px" onclick="newProduct(\'' + s + '\')">Afegir «' + esc(ui.q.trim()) + '» com a producte nou</button>';
+  h += '<p class="mut">Toca un producte per posar-lo o llevar-lo de la llista.</p>';
+  for (const [sec, arr] of bySec(list)) {
+    h += '<h2>' + esc(sec) + '</h2>' + arr.map(i => '<div class="row ' + (i.estat ? 'on' : '') + '" onclick="toggleNeed(\'' + i.id + '\')"><div class="chk">' + (i.estat ? '✓' : '') + '</div><div class="t"><div>' + esc(i.text) + '</div></div><button class="icon" style="font-size:16px;color:var(--mut)" onclick="event.stopPropagation();go(\'edit/' + i.id + '\')">✎</button></div>').join('');
+  }
+  if (!list.length && !q) h += '<div class="empty">Encara no hi ha productes.</div>';
+  return h;
+}
+function toggleNeed(id) { const i = items[id]; i.estat = i.estat ? 0 : 1; save(i); }
+function newProduct(s) {
+  const sec = prompt('Secció (' + SECS.join(', ') + ')', 'Altres');
+  if (sec === null) return;
+  create(s, ui.q, { estat: 1, seccio: SECS.find(x => x.toLowerCase() === sec.trim().toLowerCase()) || sec.trim() || 'Altres' });
+  ui.q = ''; render();
+}
+
+function shopList(s) {
+  const list = all(s).filter(i => i.estat > 0);
+  let h = header('Llista · ' + SHOPS[s], 'compra/' + s);
+  if (!list.length) return h + '<div class="empty">La llista està buida.<br><br><button class="btn" onclick="go(\'compra/' + s + '/afegir\')">Afegir productes</button></div>';
+  h += '<p class="mut">' + list.length + ' productes. Toca per llevar-lo de la llista.</p>';
+  for (const [sec, arr] of bySec(list)) h += '<h2>' + esc(sec) + '</h2>' + arr.map(i => '<div class="row" onclick="unNeed(\'' + i.id + '\')"><div class="t"><div>' + esc(i.text) + '</div>' + (i.notes ? '<div class="sub">' + esc(i.notes.slice(0, 80)) + '</div>' : '') + '</div><span style="color:var(--mut)">✕</span></div>').join('');
+  return h;
+}
+function unNeed(id) { const i = items[id]; i.estat = 0; save(i); }
+
+function shopStore(s) {
+  const list = all(s).filter(i => i.estat > 0);
+  const got = list.filter(i => i.estat === 2).length;
+  let h = header('Tenda · ' + SHOPS[s], 'compra/' + s);
+  if (!list.length) return h + '<div class="empty">No hi ha res per comprar.</div>';
+  h += '<p class="mut">' + got + ' de ' + list.length + ' al carro</p><div class="store">';
+  for (const [sec, arr] of bySec(list)) {
+    arr.sort((a, b) => (a.estat - b.estat));
+    h += '<h2>' + esc(sec) + '</h2>' + arr.map(i => '<div class="row ' + (i.estat === 2 ? 'on done' : '') + '" onclick="toggleCart(\'' + i.id + '\')"><div class="chk">' + (i.estat === 2 ? '✓' : '') + '</div><div class="t"><div>' + esc(i.text) + '</div>' + (i.notes ? '<div class="sub">' + esc(i.notes.slice(0, 80)) + '</div>' : '') + '</div></div>').join('');
+  }
+  h += '</div>';
+  if (got) h += '<button class="btn wide" onclick="finishShop(\'' + s + '\')">Acabar la compra (' + got + ')</button>';
+  return h;
+}
+function toggleCart(id) { const i = items[id]; i.estat = i.estat === 2 ? 1 : 2; save(i); }
+function finishShop(s) { all(s).filter(i => i.estat === 2).forEach(i => { i.estat = 0; i.actualitzat = Date.now(); items[i.id] = i; pending[i.id] = JSON.parse(JSON.stringify(i)); }); persist(); render(); later(); }
+
+function menuMenu() {
+  return header('Menú', '') + '<div class="big">' +
+    '<button class="tile" onclick="go(\'l/receptes\')"><span>📖</span><div>Receptari<br><small>' + all('receptes').length + ' receptes</small></div></button>' +
+    '<button class="tile" onclick="go(\'l/menu-poblet\')"><span>🏡</span><div>Menú Poblet</div></button>' +
+    '<button class="tile" onclick="go(\'l/menu-beni\')"><span>🏙️</span><div>Menú Beni</div></button></div>';
+}
+
+function simple(l, title, back) {
+  const c = SIMPLE[l] || { t: title, check: true };
+  let list = all(l);
+  const done = list.filter(i => i.estat === 1).length;
+  if (c.check && !ui.showDone) list = list.filter(i => i.estat !== 1);
+  const q = ui.q.trim().toLowerCase();
+  if (q) list = list.filter(i => (i.text + ' ' + i.notes + ' ' + i.seccio).toLowerCase().includes(q));
+  let h = header(c.t || title, back);
+  const grups = c.grup ? [...new Set(all(l).map(i => i.seccio).filter(Boolean))].sort((a, b) => a.localeCompare(b)) : [];
+  if (c.grup) {
+    h += '<div class="tabs"><button class="' + (!ui.grup ? 'act' : '') + '" onclick="ui.grup=\'\';render()">Tots</button>' + grups.map(g => '<button class="' + (ui.grup === g ? 'act' : '') + '" onclick="ui.grup=this.dataset.g;render()" data-g="' + esc(g) + '">' + esc(g) + '</button>').join('') + '</div>';
+    if (ui.grup) list = list.filter(i => i.seccio === ui.grup);
+  }
+  h += '<div class="add"><input id="nou" placeholder="' + (c.grup ? 'Afegir o buscar…' : 'Afegir…') + '" value="' + esc(ui.q) + '" oninput="ui.q=this.value;render(true)" onkeydown="if(event.key===\'Enter\')addSimple(\'' + l + '\')" autocomplete="off"><button class="btn" onclick="addSimple(\'' + l + '\')">+</button></div>';
+  if (c.dia) {
+    for (const d of DIES) { const a = list.filter(i => i.dades && i.dades.dia === d); if (a.length) h += '<h2>' + d + '</h2>' + a.map(i => rowSimple(i, c)).join(''); }
+    const rest = list.filter(i => !i.dades || !DIES.includes(i.dades.dia));
+    if (rest.length) h += '<h2>Propostes</h2>' + rest.map(i => rowSimple(i, c)).join('');
+  } else if (c.grup && !ui.grup) {
+    for (const [g, a] of [...groupBy(list, i => i.seccio || 'Sense ' + c.grup.toLowerCase())].sort((a, b) => a[0].localeCompare(b[0]))) h += '<h2>' + esc(g) + '</h2>' + a.map(i => rowSimple(i, c)).join('');
+  } else {
+    h += list.map(i => rowSimple(i, c)).join('');
+  }
+  if (!list.length) h += '<div class="empty">' + (q ? 'Res amb «' + esc(ui.q) + '». Prem + per afegir-ho.' : 'Res per ací.') + '</div>';
+  if (c.check && done) h += '<button class="btn sec wide" onclick="ui.showDone=!ui.showDone;render()">' + (ui.showDone ? 'Amagar' : 'Mostrar') + ' els fets (' + done + ')</button>';
+  return h;
+}
+function rowSimple(i, c) {
+  const sub = [];
+  if (i.dades && i.dades.qui) sub.push(i.dades.qui);
+  if (i.dades && i.dades.data) sub.push(new Date(i.dades.data + 'T12:00').toLocaleDateString('ca', { day: 'numeric', month: 'short' }));
+  if (i.notes && !c.stamp) sub.push(i.notes.replace(/\s+/g, ' ').slice(0, 70));
+  return '<div class="row ' + (i.estat === 1 && c.check ? 'on done' : '') + '" onclick="go(\'edit/' + i.id + '\')">' +
+    (c.check ? '<div class="chk" onclick="event.stopPropagation();toggleDone(\'' + i.id + '\')">' + (i.estat === 1 ? '✓' : '') + '</div>' : '') +
+    '<div class="t"><div>' + esc(i.text) + '</div>' + (sub.length ? '<div class="sub">' + esc(sub.join(' · ')) + '</div>' : '') + '</div></div>';
+}
+function toggleDone(id) { const i = items[id]; i.estat = i.estat === 1 ? 0 : 1; save(i); }
+function addSimple(l) {
+  const v = ui.q.trim(); if (!v) return;
+  const extra = {};
+  if (SIMPLE[l] && SIMPLE[l].grup && ui.grup) extra.seccio = ui.grup;
+  if (SIMPLE[l] && SIMPLE[l].stamp) extra.dades = { data: new Date().toISOString().slice(0, 10) };
+  if (l === 'regals' && !ui.grup) { const p = prompt('Per a qui és?'); if (!p) return; extra.seccio = p.trim(); }
+  create(l, v, extra); ui.q = ''; render();
+  const el = $('#nou'); if (el) el.focus();
+}
+
+function lists() {
+  const ls = all('llistes');
+  let h = header('Altres llistes', '');
+  h += '<div class="grid">' + ls.map(x => { const n = all(x.dades.lid).filter(i => i.estat !== 1).length; return '<button class="tile" onclick="go(\'llista/' + x.id + '\')"><div>' + esc(nice(x.text)) + '<br><small>' + n + ' elements</small></div></button>'; }).join('') + '</div>';
+  if (!ls.length) h += '<div class="empty">Encara no hi ha llistes.</div>';
+  h += '<div class="add" style="margin-top:20px"><input id="nou" placeholder="Crear una llista nova…" onkeydown="if(event.key===\'Enter\')newList()"><button class="btn" onclick="newList()">+</button></div>';
+  return h;
+}
+function nice(t) { return t.split(' ').map((w, i) => { const l = w.replace(/[^A-Za-zÀ-ú]/g, ''); if (!l || l !== l.toUpperCase() || (l.length > 1 && !/[AEIOUÀÈÉÍÒÓÚ]/.test(l))) return w; w = w.toLowerCase(); return i ? w : w.charAt(0).toUpperCase() + w.slice(1); }).join(' '); }
+function newList() { const v = $('#nou').value.trim(); if (!v) return; create('llistes', v, { dades: { lid: 'l' + uid() } }); }
+
+// ---------- Regals amb empremta ----------
+const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64 = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+async function unlock() {
+  if (!window.PublicKeyCredential) { alert('Aquest mòbil no permet l\'empremta des de l\'app.'); return; }
+  const challenge = crypto.getRandomValues(new Uint8Array(32));
+  const cred = LS.get('cred', null);
+  try {
+    if (!cred) {
+      const c = await navigator.credentials.create({ publicKey: { challenge, rp: { name: 'DomesTIC' }, user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'regals', displayName: 'DomesTIC regals' }, pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }], authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged' }, timeout: 60000 } });
+      LS.set('cred', b64(c.rawId));
+    } else {
+      await navigator.credentials.get({ publicKey: { challenge, allowCredentials: [{ type: 'public-key', id: unb64(cred) }], userVerification: 'required', timeout: 60000 } });
+    }
+    ui.unlocked = true; render();
+  } catch (e) { /* cancel·lat */ }
+}
+function regals() {
+  if (!ui.unlocked) return header('Regals', '') + '<div class="lock"><span>🔒</span><p>' + (LS.get('cred', null) ? 'Fes servir l\'empremta per entrar.' : 'La primera vegada, activa l\'empremta d\'aquest mòbil.') + '</p><button class="btn" onclick="unlock()">' + (LS.get('cred', null) ? 'Desbloquejar' : 'Activar empremta') + '</button></div>';
+  return simple('regals', 'Regals', '');
+}
+
+// ---------- Editar ----------
+function edit(id) {
+  const i = items[id]; if (!i) return header('No trobat', '') + '<div class="empty">Aquest element ja no existeix.</div>';
+  if (i.llista === 'regals' && !ui.unlocked) { go('regals'); return ''; }
+  const c = SIMPLE[i.llista] || {};
+  const isShop = !!SHOPS[i.llista];
+  const isList = i.llista === 'llistes';
+  const secs = isShop ? SECS : [...new Set(all(i.llista).map(x => x.seccio).filter(Boolean))];
+  let h = header(isList ? 'Llista' : 'Editar', '');
+  if (i.llista === 'receptes' && !ui.editing) {
+    return h + '<h1 style="font-size:24px;margin:0 0 4px">' + esc(i.text) + '</h1><div class="mut">' + esc(i.seccio) + '</div>' + (i.notes ? '<div class="note">' + linkify(i.notes) + '</div>' : '<p class="mut">Sense ingredients ni passos encara.</p>') +
+      '<button class="btn sec wide" onclick="ui.editing=true;render()">Editar</button>';
+  }
+  h += '<label>Nom</label><input id="e_text" value="' + esc(i.text) + '">';
+  if (isShop || c.grup) h += '<label>' + (isShop ? 'Secció' : c.grup) + '</label><input id="e_sec" list="secs" value="' + esc(i.seccio) + '"><datalist id="secs">' + secs.map(s => '<option value="' + esc(s) + '">').join('') + '</datalist>';
+  if (c.qui) h += '<label>Qui</label><select id="e_qui"><option value="">Ningú en concret</option>' + ['Víc', 'Vero', 'Els dos'].map(q => '<option ' + ((i.dades || {}).qui === q ? 'selected' : '') + '>' + q + '</option>').join('') + '</select>';
+  if (c.data) h += '<label>Data</label><input id="e_data" type="date" value="' + esc((i.dades || {}).data || '') + '">';
+  if (c.dia) h += '<label>Dia</label><select id="e_dia"><option value="">Sense dia (proposta)</option>' + DIES.map(d => '<option ' + ((i.dades || {}).dia === d ? 'selected' : '') + '>' + d + '</option>').join('') + '</select>';
+  if (!isList) h += '<label>Notes</label><textarea id="e_notes">' + esc(i.notes) + '</textarea>';
+  if (i.notes && /https?:/.test(i.notes)) h += '<div class="note">' + linkify(i.notes.match(/https?:\/\/[^\s)\]"]+/g).join('\n')) + '</div>';
+  h += '<button class="btn wide" onclick="saveEdit(\'' + id + '\')">Guardar</button><button class="btn del wide" onclick="delItem(\'' + id + '\')">Esborrar</button>';
+  return h;
+}
+function saveEdit(id) {
+  const i = items[id]; const v = s => { const e = $(s); return e ? e.value : undefined; };
+  i.text = v('#e_text').trim() || i.text;
+  if (v('#e_sec') !== undefined) i.seccio = v('#e_sec').trim();
+  if (v('#e_notes') !== undefined) i.notes = v('#e_notes');
+  i.dades = Object.assign({}, i.dades);
+  for (const k of ['qui', 'data', 'dia']) if (v('#e_' + k) !== undefined) i.dades[k] = v('#e_' + k);
+  ui.editing = false; save(i); history.back();
+}
+function delItem(id) {
+  if (!confirm('Esborrar «' + items[id].text + '»?')) return;
+  const i = items[id]; i.esborrat = 1; save(i); history.back();
+}
+
+// ---------- Configuració ----------
+function config() {
+  return header('Configuració', '') +
+    '<label>Adreça de l\'script de Google</label><input id="c_url" value="' + esc(cfg.url) + '" placeholder="https://script.google.com/macros/s/…/exec">' +
+    '<label>Clau</label><input id="c_key" value="' + esc(cfg.key) + '">' +
+    '<button class="btn wide" onclick="saveCfg()">Guardar i sincronitzar</button>' +
+    '<p class="mut" style="margin-top:20px">' + Object.values(items).filter(i => !i.esborrat).length + ' elements en aquest mòbil · ' + Object.keys(pending).length + ' canvis pendents d\'enviar.</p>' +
+    '<button class="btn sec wide" onclick="resync()">Tornar a baixar-ho tot</button>';
+}
+function saveCfg() { cfg = { url: $('#c_url').value.trim(), key: $('#c_key').value.trim() }; LS.set('cfg', cfg); since = 0; persist(); sync().then(() => go('')); }
+function resync() { since = 0; persist(); sync(); }
+
+// ---------- Rutes ----------
+let lastRoute = '';
+function render(keepFocus) {
+  const r = location.hash.replace(/^#\/?/, '');
+  if (r !== lastRoute) { ui.q = ''; ui.grup = ''; ui.editing = false; if (!r.startsWith('regals') && !r.startsWith('edit/')) ui.unlocked = false; lastRoute = r; window.scrollTo(0, 0); }
+  const p = r.split('/');
+  let h;
+  if (!r) h = home();
+  else if (p[0] === 'compra' && SHOPS[p[1]]) h = p[2] === 'afegir' ? shopAdd(p[1]) : p[2] === 'tenda' ? shopStore(p[1]) : p[2] === 'llista' ? shopList(p[1]) : shopMenu(p[1]);
+  else if (p[0] === 'menu') h = menuMenu();
+  else if (p[0] === 'regals') h = regals();
+  else if (p[0] === 'l' && WIP.includes(p[1])) h = header(SIMPLE[p[1]].t, '') + '<div class="lock"><span>🚧</span><p><b>EN CONSTRUCCIÓ</b></p><p class="mut">Ho anirem fent pas a pas.</p></div>';
+  else if (p[0] === 'l' && SIMPLE[p[1]]) h = simple(p[1], SIMPLE[p[1]].t, ['receptes', 'menu-poblet', 'menu-beni'].includes(p[1]) ? 'menu' : '');
+  else if (p[0] === 'llistes') h = lists();
+  else if (p[0] === 'llista') { const x = items[p[1]]; h = x ? simple(x.dades.lid, nice(x.text), 'llistes').replace('<h1>', '<h1 onclick="go(\'edit/' + x.id + '\')">') : home(); }
+  else if (p[0] === 'edit') h = edit(p[1]);
+  else if (p[0] === 'config') h = config();
+  else h = home();
+  const act = document.activeElement, id = act && act.id, pos = act && act.selectionStart;
+  $('#app').innerHTML = h;
+  if (keepFocus && id) { const e = document.getElementById(id); if (e) { e.focus(); try { e.setSelectionRange(pos, pos); } catch (x) {} } }
+}
+window.addEventListener('hashchange', () => render());
+render(); showStatus(); sync();
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
