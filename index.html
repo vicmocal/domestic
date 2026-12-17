@@ -411,9 +411,14 @@ function config() {
     '<label>Clau</label><input id="c_key" value="' + esc(cfg.key) + '">' +
     '<button class="btn wide" onclick="saveCfg()">Guardar i sincronitzar</button>' +
     '<p class="mut" style="margin-top:20px">' + Object.values(items).filter(i => !i.esborrat).length + ' elements en aquest mòbil · ' + Object.keys(pending).length + ' canvis pendents d\'enviar.</p>' +
-    '<button class="btn sec wide" onclick="resync()">Tornar a baixar-ho tot</button>';
+    '<button class="btn sec wide" onclick="resync()">Tornar a baixar-ho tot</button>' +
+    (cfg.url ? '<button class="btn sec wide" onclick="copyLink()">Copiar l\'enllaç per connectar un altre aparell</button><p class="mut">Envia\'l només a qui ha de fer servir l\'app: porta la clau dins.</p>' : '');
 }
 function saveCfg() { cfg = { url: $('#c_url').value.trim(), key: $('#c_key').value.trim() }; LS.set('cfg', cfg); since = 0; persist(); sync().then(() => go('')); }
+function copyLink() {
+  const l = location.origin + location.pathname + '#connecta?u=' + encodeURIComponent(cfg.url) + '&k=' + encodeURIComponent(cfg.key);
+  (navigator.clipboard ? navigator.clipboard.writeText(l) : Promise.reject()).then(() => alert('Enllaç copiat.'), () => prompt('Copia aquest enllaç:', l));
+}
 function resync() { since = 0; persist(); sync(); }
 
 // ---------- Rutes ----------
@@ -438,7 +443,15 @@ function render(keepFocus) {
   $('#app').innerHTML = h;
   if (keepFocus && id) { const e = document.getElementById(id); if (e) { e.focus(); try { e.setSelectionRange(pos, pos); } catch (x) {} } }
 }
-window.addEventListener('hashchange', () => render());
+// Enllaç de connexió: #connecta?u=<adreça>&k=<clau> connecta l'aparell d'un sol clic
+function connectaDesDeEnllac() {
+  const m = location.hash.match(/^#\/?connecta\?(.*)$/); if (!m) return;
+  const p = new URLSearchParams(m[1]); const u = (p.get('u') || '').trim(), k = (p.get('k') || '').trim();
+  if (/^https:\/\/script\.google\.com\//.test(u) && k) { cfg = { url: u, key: k }; LS.set('cfg', cfg); since = 0; persist(); }
+  history.replaceState(null, '', location.pathname);
+}
+connectaDesDeEnllac();
+window.addEventListener('hashchange', () => { if (/^#\/?connecta\?/.test(location.hash)) { connectaDesDeEnllac(); sync(); } render(); });
 render(); showStatus(); sync();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
 </script>
