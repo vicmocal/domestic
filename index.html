@@ -166,7 +166,7 @@ const SIMPLE = {
   converses: { t: 'Converses', check: true, ordre: true, ara: true },
   'converses-vero': { t: 'Converses', check: true, ordre: true, ara: true },
   acudits: { t: 'Acudits', check: true },
-  piscina: { t: 'Manteniment piscina', check: true, data: true, stamp: true },
+  piscina: { t: 'Piscina', check: true, data: true, stamp: true },
   regals: { t: 'Regals', check: true, grup: 'Persona' },
   'regals-vero': { t: 'Regals', check: true, grup: 'Persona' },
   receptes: { t: 'Menjars', check: false, grup: 'Categoria' },
@@ -192,10 +192,10 @@ function home() {
     t('converses', '💬', 'Converses', '🔒') +
     t('menu', '🍽️', 'Menú') +
     t('l/acudits', '😄', 'Acudits', all('acudits').length ? all('acudits').filter(i => i.estat !== 1).length + ' per contar' : '') +
-    t('l/piscina', '🏊', 'Manteniment piscina') +
     t('regals', '🎁', 'Regals', '🔒') +
     t('espais', '📍', 'Espais') +
-    t('llistes', '📋', 'Altres llistes') + '</div>';
+    t('llistes', '📋', 'Altres llistes') +
+    t('l/piscina', '🏊', 'Piscina') + '</div>';
 }
 
 const TENDES = ['Consum', 'Mercadona', 'Lidl', 'Carrefour'];
