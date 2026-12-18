@@ -202,7 +202,7 @@ function home() {
     t('l/acudits', '😄', 'Acudits', all('acudits').length ? all('acudits').filter(i => i.estat !== 1).length + ' per contar' : '') +
     t('regals', '🎁', 'Regals', '🔒') +
     t('espais', '📍', 'Espais') +
-    t('llistes', '📋', 'Altres llistes') +
+    t('llistes', '🧳', 'Viatges') +
     t('l/piscina', '🏊', 'Piscina') + '</div>';
 }
 
@@ -454,7 +454,7 @@ function espais() {
 function newEspai() { const v = $('#nou').value.trim(); if (!v) return; create('llistes', v, { dades: { lid: 'l' + uid(), grup: 'espais' } }); }
 function lists() {
   const ls = all('llistes').filter(x => !ESPAIS.some(e => e[0] === x.dades.lid) && x.dades.grup !== 'espais' && x.dades.grup !== 'menu');
-  let h = header('Altres llistes', '');
+  let h = header('Viatges', '');
   h += '<div class="grid">' + ls.map(x => { const n = all(x.dades.lid).filter(i => i.estat !== 1).length; return '<button class="tile" onclick="go(\'llista/' + x.id + '\')"><div>' + esc(nice(x.text)) + '<br><small>' + n + ' elements</small></div></button>'; }).join('') + '</div>';
   if (!ls.length) h += '<div class="empty">Encara no hi ha llistes.</div>';
   h += '<div class="add" style="margin-top:20px"><input id="nou" placeholder="Crear una llista nova…" onkeydown="if(event.key===\'Enter\')newList()"><button class="btn" onclick="newList()">+</button></div>';
