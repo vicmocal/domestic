@@ -34,6 +34,7 @@ header h1{font-size:20px;font-weight:600;margin:0;flex:1;white-space:nowrap;over
 .row .t div{overflow-wrap:anywhere}
 .row .sub{font-size:13px;color:var(--mut)}
 .map{flex:none;padding:6px 4px 6px 10px;font-size:18px;text-decoration:none;line-height:1}
+.cnt{display:inline-block;min-width:22px;padding:1px 7px;border-radius:99px;background:var(--acc);color:#fff;font-size:13px;text-align:center}
 .drag{flex:none;padding:6px 4px 6px 10px;color:#c7c7cc;font-size:20px;line-height:1;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
 .row.dragging{background:#f2f2f7;border-radius:10px;box-shadow:0 2px 10px rgba(0,0,0,.12);position:relative;z-index:2}
 .chk{width:24px;height:24px;border-radius:50%;border:2px solid #c7c7cc;flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font-size:14px}
@@ -196,8 +197,8 @@ function home() {
     '<div class="grid">' +
     t('compra/poblet', '🛒', 'Compra Poblet', np ? np + ' per comprar' : '') +
     t('compra/beni', '🧺', 'Compra Beni', nb ? nb + ' per comprar' : '') +
-    t('tasques', '✅', 'Tasques') +
-    t('converses', '💬', 'Converses') +
+    t('tasques', '✅', 'Tasques', marcades('tasques') ? '<b class="cnt">' + marcades('tasques') + '</b>' : '') +
+    t('converses', '💬', 'Converses', marcades('converses') ? '<b class="cnt">' + marcades('converses') + '</b>' : '') +
     t('menu', '🍽️', 'Menú') +
     t('l/acudits', '😄', 'Acudits', all('acudits').length ? all('acudits').filter(i => i.estat !== 1).length + ' per contar' : '') +
     t('regals', '🎁', 'Regals', '🔒') +
@@ -496,7 +497,7 @@ function espais() {
 }
 function newEspai() { const v = $('#nou').value.trim(); if (!v) return; create('llistes', v, { dades: { lid: 'l' + uid(), grup: 'espais' } }); }
 function lists() {
-  const ls = all('llistes').filter(x => !ESPAIS.some(e => e[0] === x.dades.lid) && x.dades.grup !== 'espais' && x.dades.grup !== 'menu' && x.dades.lid !== 'l1');
+  const ls = all('llistes').filter(x => !ESPAIS.some(e => e[0] === x.dades.lid) && x.dades.grup !== 'espais' && x.dades.grup !== 'menu' && !OBERTES.includes(x.dades.grup) && x.dades.lid !== 'l1');
   let h = header('Viatges', '');
   h += '<div class="grid">' + ls.map(x => { const n = all(x.dades.lid).filter(i => i.estat !== 1).length; return '<button class="tile" onclick="go(\'llista/' + x.id + '\')"><div>' + esc(nice(x.text)) + '<br><small>' + n + ' elements</small></div></button>'; }).join('') + '</div>';
   if (!ls.length) h += '<div class="empty">Encara no hi ha llistes.</div>';
@@ -556,14 +557,32 @@ async function unlock(n, sec) {
 }
 // Tasques i Converses: una llista per persona, però sense empremta (Víc 18/12: és lent i no hi ha res privat).
 const OBERTES = ['tasques', 'converses'];
+// Llistes afegides dins de Tasques/Converses: items de 'llistes' amb dades.grup = 'tasques' o 'converses', compartides.
+function llistesDe(sec) { return all('llistes').filter(x => x.dades && x.dades.grup === sec); }
+function llistesCfg() { for (const sec of OBERTES) for (const x of llistesDe(sec)) SIMPLE[x.dades.lid] = { t: PRIVADES[sec], check: true, ordre: true, ara: true }; }
+function novaLlista(sec) {
+  const v = (prompt('Nom de la llista nova') || '').trim(); if (!v) return;
+  const x = create('llistes', v, { dades: { lid: 'l' + uid(), grup: sec } });
+  LS.set('tab-' + sec, x.dades.lid); llistesCfg(); render();
+}
+// Comptador de l'inici: marcades («es pot fer») de la persona d'aquest aparell + les llistes afegides.
+function marcades(sec) {
+  const n = LS.get('qui', ''), ls = llistesDe(sec).map(x => x.dades.lid).concat(PERSONES[n] ? [PERSONES[n][sec]] : []);
+  return ls.reduce((m, l) => m + all(l).filter(i => i.estat === 1).length, 0);
+}
 function triaPersona(n) { LS.set('qui', n); render(); }
 function privada(sec) {
   const t = PRIVADES[sec];
   if (OBERTES.includes(sec)) {
     const n = PERSONES[LS.get('qui', '')] ? LS.get('qui', '') : '';
-    const tabs = '<div class="tabs">' + Object.keys(PERSONES).map(x => '<button class="' + (x === n ? 'act' : '') + '" onclick="triaPersona(\'' + x + '\')">' + x + '</button>').join('') + '</div>';
     if (!n) return header(t, '') + '<div class="lock"><p><b>Qui eres?</b></p><div class="duo">' + Object.keys(PERSONES).map(x => '<button class="btn" onclick="triaPersona(\'' + x + '\')">' + x + '</button>').join('') + '</div></div>';
-    return simple(PERSONES[n][sec], t, '').replace('</header>', '</header>' + tabs);
+    const extra = llistesDe(sec), sel = extra.find(x => x.dades.lid === LS.get('tab-' + sec, ''));
+    const tabs = '<div class="tabs">' + Object.keys(PERSONES).map(x => '<button class="' + (x === n && !sel ? 'act' : '') + '" onclick="LS.set(\'tab-' + sec + '\',\'\');triaPersona(\'' + x + '\')">' + x + '</button>').join('') +
+      extra.map(x => '<button class="' + (x === sel ? 'act' : '') + '" onclick="LS.set(\'tab-' + sec + '\',\'' + x.dades.lid + '\');render()">' + esc(x.text) + '</button>').join('') +
+      '<button onclick="novaLlista(\'' + sec + '\')" aria-label="Llista nova">＋</button></div>';
+    let h = simple(sel ? sel.dades.lid : PERSONES[n][sec], t, '').replace('</header>', '</header>' + tabs);
+    if (sel) h += '<button class="btn sec wide" onclick="go(\'edit/' + sel.id + '\')">Canviar el nom o esborrar «' + esc(sel.text) + '»</button>';
+    return h;
   }
   if (!ui.unlocked) {
     const last = LS.get('qui', '');
@@ -689,7 +708,7 @@ let lastRoute = '';
 const p0 = r => r.split('/')[0];
 function render(keepFocus) {
   if (dragging) return;
-  espaisCfg(); menusCfg();
+  espaisCfg(); menusCfg(); llistesCfg();
   const r = location.hash.replace(/^#\/?/, '');
   if (r !== lastRoute) { ui.q = ''; ui.grup = ''; ui.editing = false; if (!PRIVADES[p0(r)] && !r.startsWith('edit/')) ui.unlocked = false; lastRoute = r; window.scrollTo(0, 0); }
   const p = r.split('/');
