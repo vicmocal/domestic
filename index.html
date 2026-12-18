@@ -183,7 +183,7 @@ const SIMPLE = {
 function mapsUrl(i) { const q = (i.dades && i.dades.lloc) || [i.text.replace(/^\(\w+\)\s*/, ''), i.seccio === 'Beni' ? 'Benimaclet' : i.seccio === 'Altres' ? '' : i.seccio, 'València'].filter(Boolean).join(', '); return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q); }
 const WIP = ['piscina'];
 const DIES = ['Dilluns', 'Dimarts', 'Dimecres', 'Dijous', 'Divendres', 'Dissabte', 'Diumenge'];
-let ui = { q: '', showDone: false, grup: '', unlocked: false };
+let ui = { q: '', showDone: false, grup: '', unlocked: false, cmOff: {}, cmShop: '' };
 
 function home() {
   const n = l => all(l).filter(i => i.estat === 1).length;
@@ -354,6 +354,7 @@ function simple(l, title, back) {
   }
   h += '<div class="add"><input id="nou" placeholder="' + (c.grup ? 'Afegir o buscar…' : 'Afegir…') + '" value="' + esc(ui.q) + '" oninput="ui.q=this.value;ui.crear=false;render(true)" onkeydown="if(event.key===\'Enter\')addSimple(\'' + l + '\')" autocomplete="off"><button class="btn" onclick="addSimple(\'' + l + '\')">+</button></div>';
   if (c.dia && q) h += menuSuggest(l);
+  if (c.dia && !q && list.length) h += '<button class="btn sec wide" style="margin:4px 0 8px" onclick="ui.cmOff={};ui.cmShop=\'\';go(\'acompra/' + l + '\')">🛒 Passar a la compra</button>';
   if (c.dia) {
     for (const d of DIES) { const a = list.filter(i => i.dades && i.dades.dia === d); if (a.length) h += '<h2>' + d + '</h2>' + a.map(i => rowSimple(i, c)).join(''); }
     const rest = list.filter(i => !i.dades || !DIES.includes(i.dades.dia));
@@ -429,6 +430,47 @@ function addMenu(l, rid, cat) {
   ui.crear = false;
   create(l, nomPlat(r.text), { dades: { rec: r.id } });
   ui.q = ''; render(); const el = $('#nou'); if (el) el.focus();
+}
+// Del menú a la compra: ingredients de cada plat (dades.ing de Menjars) → Compra Poblet o Beni.
+const ingsDe = r => (r && r.dades && Array.isArray(r.dades.ing)) ? r.dades.ing : [];
+const partIngs = t => [...new Set((t || '').split(/[\n,;]+/).map(x => x.replace(/^[\s\-·•*]+/, '').trim()).filter(Boolean))];
+const clauIng = t => normT(t).replace(/[^a-z0-9ñç ]/g, '').replace(/s$/, '');
+function botiga(s, ing) { const k = clauIng(ing); return all(s).find(p => clauIng(p.text) === k); }
+function menuACompra(l) {
+  const s = ui.cmShop || (l === 'menu-beni' ? 'beni' : l === 'menu-poblet' ? 'poblet' : '');
+  const plats = all(l), vist = new Set();
+  let h = header('Passar a la compra', 'l/' + l), n = 0;
+  h += '<p class="mut">A quina llista?</p><div class="tabs">' + Object.keys(SHOPS).map(k => '<button class="' + (s === k ? 'act' : '') + '" onclick="ui.cmShop=\'' + k + '\';render()">' + SHOPS[k] + '</button>').join('') + '</div>';
+  for (const pl of plats) {
+    const r = pl.dades && pl.dades.rec && items[pl.dades.rec];
+    h += '<h2>' + esc(pl.text) + (pl.dades && pl.dades.dia ? ' · ' + esc(pl.dades.dia) : '') + '</h2>';
+    if (!r || r.esborrat) { h += '<p class="mut">No està lligat a cap plat de Menjars.</p>'; continue; }
+    const ings = ingsDe(r);
+    if (!ings.length) { h += '<div class="add"><input id="ing_' + r.id + '" placeholder="Ingredients, separats per comes…" onkeydown="if(event.key===\'Enter\')guardaIngs(\'' + r.id + '\')"><button class="btn" onclick="guardaIngs(\'' + r.id + '\')">✓</button></div>'; continue; }
+    for (const g of ings) {
+      const k = clauIng(g); if (vist.has(k)) continue; vist.add(k);
+      const pr = s && botiga(s, g), ja = pr && pr.estat === 1;
+      const on = !ja && !ui.cmOff[k]; if (on) n++;
+      h += '<div class="row ' + (on ? 'on' : '') + '" onclick="ui.cmOff[\'' + k.replace(/'/g, '') + '\']=' + (on ? 'true' : 'false') + ';render()"><div class="chk">' + (on ? '✓' : '') + '</div><div class="t"><div>' + esc(g) + '</div>' + (ja ? '<div class="sub">Ja està a la llista</div>' : '') + '</div></div>';
+    }
+  }
+  if (!plats.length) h += '<div class="empty">Aquest menú no té plats.</div>';
+  h += s ? '<button class="btn wide" ' + (n ? '' : 'disabled ') + 'onclick="aLaCompra(\'' + l + '\',\'' + s + '\')">Apuntar ' + n + ' a ' + SHOPS[s] + '</button>' : '<p class="mut">Tria primer la llista.</p>';
+  return h;
+}
+function guardaIngs(rid) { const r = items[rid], e = $('#ing_' + rid); if (!r || !e) return; const ings = partIngs(e.value); if (!ings.length) return; r.dades = Object.assign({}, r.dades, { ing: ings }); save(r); }
+function aLaCompra(l, s) {
+  const vist = new Set(); let n = 0;
+  for (const pl of all(l)) {
+    const r = pl.dades && pl.dades.rec && items[pl.dades.rec]; if (!r || r.esborrat) continue;
+    for (const g of ingsDe(r)) {
+      const k = clauIng(g); if (vist.has(k) || ui.cmOff[k.replace(/'/g, '')]) continue; vist.add(k);
+      const pr = botiga(s, g);
+      if (pr) { if (pr.estat !== 1) { pr.estat = 1; save(pr); n++; } }
+      else { create(s, g.charAt(0).toUpperCase() + g.slice(1), { estat: 1, seccio: 'Altres', dades: { tenda: DEF_TENDA[s] || '' } }); n++; }
+    }
+  }
+  ui.cmOff = {}; go('compra/' + s + '/llista');
 }
 function addSimple(l) {
   const v = ui.q.trim(); if (!v) return;
@@ -533,7 +575,7 @@ function edit(id) {
   let h = header(isList ? 'Llista' : 'Editar', '');
   if (i.llista === 'receptes' && !ui.editing) {
     const fotos = all('_fotos').filter(f => f.dades && f.dades.r === i.id && /^data:image\/jpeg;base64,/.test(f.dades.img || ''));
-    return h + '<h1 style="font-size:24px;margin:0 0 4px">' + esc(i.text) + '</h1><div class="mut">' + esc(i.seccio) + '</div>' + fotos.map(f => '<img class="foto" alt="" src="' + f.dades.img + '">').join('') + (i.notes ? '<div class="note">' + linkify(i.notes) + '</div>' : '<p class="mut">Sense ingredients ni passos encara.</p>') +
+    return h + '<h1 style="font-size:24px;margin:0 0 4px">' + esc(i.text) + '</h1><div class="mut">' + esc(i.seccio) + '</div>' + fotos.map(f => '<img class="foto" alt="" src="' + f.dades.img + '">').join('') + (ingsDe(i).length ? '<h2>Ingredients</h2><div class="note">' + ingsDe(i).map(esc).join('\n') + '</div>' : '') + (i.notes ? '<div class="note">' + linkify(i.notes) + '</div>' : ingsDe(i).length ? '' : '<p class="mut">Sense ingredients ni passos encara.</p>') +
       '<button class="btn sec wide" onclick="ui.editing=true;render()">Editar</button>';
   }
   h += '<label>' + (i.llista === 'acudits' ? 'Acudit' : 'Nom') + '</label><input id="e_text" value="' + esc(i.text) + '">';
@@ -544,6 +586,7 @@ function edit(id) {
   if (c.maps) h += '<label>Ubicació (per a Google Maps)</label><input id="e_lloc" placeholder="Nom, carrer, València" value="' + esc((i.dades || {}).lloc || '') + '"><p class="mut"><a href="' + esc(mapsUrl(i)) + '" target="_blank" rel="noopener">📍 Obrir a Google Maps</a></p>';
   if (c.data) h += '<label>Data</label><input id="e_data" type="date" value="' + esc((i.dades || {}).data || '') + '">';
   if (c.dia) h += '<label>Dia</label><select id="e_dia"><option value="">Sense dia (proposta)</option>' + DIES.map(d => '<option ' + ((i.dades || {}).dia === d ? 'selected' : '') + '>' + d + '</option>').join('') + '</select>';
+  if (i.llista === 'receptes') h += '<label>Ingredients (un per línia)</label><textarea id="e_ing">' + esc(ingsDe(i).join('\n')) + '</textarea>';
   if (!isList) h += '<label>' + (i.llista === 'acudits' ? 'Continuació' : 'Notes') + '</label><textarea id="e_notes">' + esc(i.notes) + '</textarea>';
   if (i.notes && /https?:/.test(i.notes)) h += '<div class="note">' + linkify(i.notes.match(/https?:\/\/[^\s)\]"]+/g).join('\n')) + '</div>';
   if (c.dia && i.dades && i.dades.rec && items[i.dades.rec] && !items[i.dades.rec].esborrat) h += '<button class="btn sec wide" onclick="go(\'edit/' + i.dades.rec + '\')">📖 Veure el plat a Menjars</button>';
@@ -559,6 +602,7 @@ function saveEdit(id, stay) {
   if (v('#e_notes') !== undefined) i.notes = v('#e_notes');
   i.dades = Object.assign({}, i.dades);
   for (const k of ['qui', 'data', 'dia', 'tenda', 'lloc']) if (v('#e_' + k) !== undefined) i.dades[k] = v('#e_' + k);
+  if (v('#e_ing') !== undefined) i.dades.ing = partIngs(v('#e_ing'));
   ui.editing = false; save(i); if (!stay) history.back();
 }
 // Tasques ⇄ Converses, dins de la llista de la mateixa persona.
@@ -644,6 +688,7 @@ function render(keepFocus) {
   if (!r) h = home();
   else if (p[0] === 'compra' && SHOPS[p[1]]) h = p[2] === 'afegir' ? shopAdd(p[1]) : p[2] === 't' && TENDES.includes(decodeURIComponent(p[3] || '')) ? shopStore(p[1], decodeURIComponent(p[3])) : p[2] === 'llista' ? shopList(p[1]) : p[2] === 'tendes' ? shopTendes(p[1]) : shopMenu(p[1]);
   else if (p[0] === 'menu') h = menuMenu();
+  else if (p[0] === 'acompra' && SIMPLE[p[1]] && SIMPLE[p[1]].dia) h = menuACompra(p[1]);
   else if (PRIVADES[p[0]]) h = privada(p[0]);
   else if (p[0] === 'l' && secOf(p[1])) h = privada(secOf(p[1]));
   else if (p[0] === 'l' && WIP.includes(p[1])) h = header(SIMPLE[p[1]].t, '') + '<div class="lock"><span>🚧</span><p><b>EN CONSTRUCCIÓ</b></p><p class="mut">Ho anirem fent pas a pas.</p></div>';
