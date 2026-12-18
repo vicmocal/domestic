@@ -343,6 +343,7 @@ function simple(l, title, back) {
     if (ui.grup) list = list.filter(i => i.seccio === ui.grup);
   }
   h += '<div class="add"><input id="nou" placeholder="' + (c.grup ? 'Afegir o buscar…' : 'Afegir…') + '" value="' + esc(ui.q) + '" oninput="ui.q=this.value;render(true)" onkeydown="if(event.key===\'Enter\')addSimple(\'' + l + '\')" autocomplete="off"><button class="btn" onclick="addSimple(\'' + l + '\')">+</button></div>';
+  if (c.dia && q) h += menuSuggest(l);
   if (c.dia) {
     for (const d of DIES) { const a = list.filter(i => i.dades && i.dades.dia === d); if (a.length) h += '<h2>' + d + '</h2>' + a.map(i => rowSimple(i, c)).join(''); }
     const rest = list.filter(i => !i.dades || !DIES.includes(i.dades.dia));
@@ -352,7 +353,7 @@ function simple(l, title, back) {
   } else {
     h += list.map(i => rowSimple(i, c)).join('');
   }
-  if (!list.length) h += '<div class="empty">' + (q ? 'Res amb «' + esc(ui.q) + '». Prem + per afegir-ho.' : 'Res per ací.') + '</div>';
+  if (!list.length && !(c.dia && q)) h += '<div class="empty">' + (q ? 'Res amb «' + esc(ui.q) + '». Prem + per afegir-ho.' : 'Res per ací.') + '</div>';
   if (c.ara && list.length) h += '<p class="mut">✓ es pot fer ara · ○ recordatori. ' + (l.startsWith('converses') ? 'Quan l\'hages tinguda, obri-la i esborra-la.' : 'Quan l\'acabes, obri-la i esborra-la.') + '</p>';
   if (c.check && !c.ara && done) h += '<button class="btn sec wide" onclick="ui.showDone=!ui.showDone;render()">' + (ui.showDone ? 'Amagar' : 'Mostrar') + ' els fets (' + done + ')</button>';
   return h;
@@ -401,8 +402,24 @@ function reorder(ids) {
 }
 function mark(i) { i.actualitzat = Date.now(); items[i.id] = i; pending[i.id] = JSON.parse(JSON.stringify(i)); }
 function toggleDone(id) { const i = items[id]; i.estat = i.estat === 1 ? 0 : 1; save(i); }
+// Menús: el plat s'escull del llistat de Menjars; si no hi és, es crea també a Menjars.
+const normT = t => (t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+const nomPlat = t => t.replace(/_[^_\s]*\d{2}$/, '').trim();
+function menjarsQue(q) { const n = normT(q); return all('receptes').filter(r => normT(r.text).includes(n)).sort((a, b) => a.text.localeCompare(b.text)); }
+function menuSuggest(l) {
+  const v = ui.q.trim(), ms = menjarsQue(v), exacte = ms.some(r => normT(nomPlat(r.text)) === normT(v));
+  return '<h2>Menjars</h2>' + ms.slice(0, 8).map(r => '<div class="row" onclick="addMenu(\'' + l + '\',\'' + r.id + '\')"><div class="t"><div>' + esc(nomPlat(r.text)) + '</div>' + (r.seccio ? '<div class="sub">' + esc(r.seccio) + '</div>' : '') + '</div><span class="mut">+</span></div>').join('') +
+    (exacte ? '' : '<div class="row" onclick="addMenu(\'' + l + '\')"><div class="t"><div>+ Crear «' + esc(v) + '»</div><div class="sub">Nou plat a Menjars i al menú</div></div></div>');
+}
+function addMenu(l, rid) {
+  let r = rid && items[rid];
+  if (!r) { const v = ui.q.trim(); if (!v) return; r = create('receptes', v.charAt(0).toUpperCase() + v.slice(1)); }
+  create(l, nomPlat(r.text), { dades: { rec: r.id } });
+  ui.q = ''; render(); const el = $('#nou'); if (el) el.focus();
+}
 function addSimple(l) {
   const v = ui.q.trim(); if (!v) return;
+  if (SIMPLE[l] && SIMPLE[l].dia) { const ms = menjarsQue(v), ex = ms.find(r => normT(nomPlat(r.text)) === normT(v)); if (ex) addMenu(l, ex.id); else if (!ms.length) addMenu(l); return; }
   const extra = {};
   if (SIMPLE[l] && SIMPLE[l].grup && ui.grup) extra.seccio = ui.grup;
   if (SIMPLE[l] && SIMPLE[l].stamp) extra.dades = { data: new Date().toISOString().slice(0, 10) };
@@ -509,6 +526,7 @@ function edit(id) {
   if (c.dia) h += '<label>Dia</label><select id="e_dia"><option value="">Sense dia (proposta)</option>' + DIES.map(d => '<option ' + ((i.dades || {}).dia === d ? 'selected' : '') + '>' + d + '</option>').join('') + '</select>';
   if (!isList) h += '<label>' + (i.llista === 'acudits' ? 'Continuació' : 'Notes') + '</label><textarea id="e_notes">' + esc(i.notes) + '</textarea>';
   if (i.notes && /https?:/.test(i.notes)) h += '<div class="note">' + linkify(i.notes.match(/https?:\/\/[^\s)\]"]+/g).join('\n')) + '</div>';
+  if (c.dia && i.dades && i.dades.rec && items[i.dades.rec] && !items[i.dades.rec].esborrat) h += '<button class="btn sec wide" onclick="go(\'edit/' + i.dades.rec + '\')">📖 Veure el plat a Menjars</button>';
   h += '<button class="btn wide" onclick="saveEdit(\'' + id + '\')">Guardar</button><button class="btn del wide" onclick="delItem(\'' + id + '\')">Esborrar</button>';
   const alt = altreTauler(i);
   if (alt) h += '<button class="btn sec wide" onclick="moureA(\'' + id + '\')">Moure a ' + PRIVADES[alt.sec] + '</button>';
