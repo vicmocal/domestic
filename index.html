@@ -566,9 +566,9 @@ function novaLlista(sec) {
   const x = create('llistes', v, { dades: { lid: 'l' + uid(), grup: sec } });
   LS.set('tab-' + sec, x.dades.lid); llistesCfg(); render();
 }
-// Comptador de l'inici: marcades («es pot fer») de la persona d'aquest aparell + les llistes afegides.
+// Comptador de l'inici: total de marcades («es pot fer») de Víc, Vero i les llistes afegides.
 function marcades(sec) {
-  const n = LS.get('qui', ''), ls = llistesDe(sec).map(x => x.dades.lid).concat(PERSONES[n] ? [PERSONES[n][sec]] : []);
+  const ls = llistesDe(sec).map(x => x.dades.lid).concat(Object.values(PERSONES).map(x => x[sec]));
   return ls.reduce((m, l) => m + all(l).filter(i => i.estat === 1).length, 0);
 }
 function triaPersona(n) { LS.set('qui', n); render(); }
