@@ -342,7 +342,7 @@ function simple(l, title, back) {
     h += '<div class="tabs"><button class="' + (!ui.grup ? 'act' : '') + '" onclick="ui.grup=\'\';render()">Tots</button>' + grups.map(g => '<button class="' + (ui.grup === g ? 'act' : '') + '" onclick="ui.grup=this.dataset.g;render()" data-g="' + esc(g) + '">' + esc(g) + '</button>').join('') + '</div>';
     if (ui.grup) list = list.filter(i => i.seccio === ui.grup);
   }
-  h += '<div class="add"><input id="nou" placeholder="' + (c.grup ? 'Afegir o buscar…' : 'Afegir…') + '" value="' + esc(ui.q) + '" oninput="ui.q=this.value;render(true)" onkeydown="if(event.key===\'Enter\')addSimple(\'' + l + '\')" autocomplete="off"><button class="btn" onclick="addSimple(\'' + l + '\')">+</button></div>';
+  h += '<div class="add"><input id="nou" placeholder="' + (c.grup ? 'Afegir o buscar…' : 'Afegir…') + '" value="' + esc(ui.q) + '" oninput="ui.q=this.value;ui.crear=false;render(true)" onkeydown="if(event.key===\'Enter\')addSimple(\'' + l + '\')" autocomplete="off"><button class="btn" onclick="addSimple(\'' + l + '\')">+</button></div>';
   if (c.dia && q) h += menuSuggest(l);
   if (c.dia) {
     for (const d of DIES) { const a = list.filter(i => i.dades && i.dades.dia === d); if (a.length) h += '<h2>' + d + '</h2>' + a.map(i => rowSimple(i, c)).join(''); }
@@ -409,11 +409,14 @@ function menjarsQue(q) { const n = normT(q); return all('receptes').filter(r => 
 function menuSuggest(l) {
   const v = ui.q.trim(), ms = menjarsQue(v), exacte = ms.some(r => normT(nomPlat(r.text)) === normT(v));
   return '<h2>Menjars</h2>' + ms.slice(0, 8).map(r => '<div class="row" onclick="addMenu(\'' + l + '\',\'' + r.id + '\')"><div class="t"><div>' + esc(nomPlat(r.text)) + '</div>' + (r.seccio ? '<div class="sub">' + esc(r.seccio) + '</div>' : '') + '</div><span class="mut">+</span></div>').join('') +
-    (exacte ? '' : '<div class="row" onclick="addMenu(\'' + l + '\')"><div class="t"><div>+ Crear «' + esc(v) + '»</div><div class="sub">Nou plat a Menjars i al menú</div></div></div>');
+    (exacte ? '' : ui.crear ? '<p class="mut">On va «' + esc(v) + '» dins de Menjars?</p><div class="tabs">' + catsMenjars().map(g => '<button onclick="addMenu(\'' + l + '\',\'\',this.dataset.g)" data-g="' + esc(g) + '">' + esc(g) + '</button>').join('') + '</div>'
+      : '<div class="row" onclick="ui.crear=true;render(true)"><div class="t"><div>+ Crear «' + esc(v) + '»</div><div class="sub">Nou plat a Menjars i al menú</div></div></div>');
 }
-function addMenu(l, rid) {
+function catsMenjars() { return [...new Set(all('receptes').map(r => r.seccio).filter(Boolean))].sort((a, b) => a.localeCompare(b)); }
+function addMenu(l, rid, cat) {
   let r = rid && items[rid];
-  if (!r) { const v = ui.q.trim(); if (!v) return; r = create('receptes', v.charAt(0).toUpperCase() + v.slice(1)); }
+  if (!r) { const v = ui.q.trim(); if (!v) return; if (!cat) { ui.crear = true; render(true); return; } r = create('receptes', v.charAt(0).toUpperCase() + v.slice(1), { seccio: cat }); }
+  ui.crear = false;
   create(l, nomPlat(r.text), { dades: { rec: r.id } });
   ui.q = ''; render(); const el = $('#nou'); if (el) el.focus();
 }
