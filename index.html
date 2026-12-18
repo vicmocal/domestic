@@ -203,7 +203,8 @@ function home() {
     t('regals', '🎁', 'Regals', '🔒') +
     t('espais', '📍', 'Espais') +
     t('llistes', '🧳', 'Viatges') +
-    t('l/piscina', '🏊', 'Piscina') + '</div>';
+    t('l/piscina', '🏊', 'Piscina') +
+    t('feretes', '🧸', 'Activitats feretes') + '</div>';
 }
 
 const TENDES = ['Consum', 'Mercadona', 'Lidl', 'Carrefour'];
@@ -453,7 +454,7 @@ function espais() {
 }
 function newEspai() { const v = $('#nou').value.trim(); if (!v) return; create('llistes', v, { dades: { lid: 'l' + uid(), grup: 'espais' } }); }
 function lists() {
-  const ls = all('llistes').filter(x => !ESPAIS.some(e => e[0] === x.dades.lid) && x.dades.grup !== 'espais' && x.dades.grup !== 'menu');
+  const ls = all('llistes').filter(x => !ESPAIS.some(e => e[0] === x.dades.lid) && x.dades.grup !== 'espais' && x.dades.grup !== 'menu' && x.dades.lid !== 'l1');
   let h = header('Viatges', '');
   h += '<div class="grid">' + ls.map(x => { const n = all(x.dades.lid).filter(i => i.estat !== 1).length; return '<button class="tile" onclick="go(\'llista/' + x.id + '\')"><div>' + esc(nice(x.text)) + '<br><small>' + n + ' elements</small></div></button>'; }).join('') + '</div>';
   if (!ls.length) h += '<div class="empty">Encara no hi ha llistes.</div>';
@@ -650,6 +651,7 @@ function render(keepFocus) {
   else if (p[0] === 'l' && SIMPLE[p[1]]) h = simple(p[1], SIMPLE[p[1]].t, esMenu(p[1]) ? 'menu' : '');
   else if (p[0] === 'llistes') h = lists();
   else if (p[0] === 'espais') h = espais();
+  else if (p[0] === 'feretes') h = simple('l1', 'Activitats feretes', '');
   else if (p[0] === 'e') { const e = ESPAIS.find(x => x[0] === p[1]), x = espaisNous().find(x => x.dades.lid === p[1]); h = e ? simple(e[0], e[1], 'espais') : x ? simple(x.dades.lid, nice(x.text), 'espais').replace('<h1>', '<h1 onclick="go(\'edit/' + x.id + '\')">') : home(); }
   else if (p[0] === 'llista') { const x = items[p[1]]; h = x ? simple(x.dades.lid, nice(x.text), x.dades.grup === 'menu' ? 'menu' : 'llistes').replace('<h1>', '<h1 onclick="go(\'edit/' + x.id + '\')">') : home(); }
   else if (p[0] === 'edit') h = edit(p[1]);
