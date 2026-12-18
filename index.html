@@ -175,11 +175,12 @@ const SIMPLE = {
   'menu-poblet': { t: 'Menú Poblet', check: false, dia: true },
   'menu-beni': { t: 'Menú Beni', check: false, dia: true },
   // Espais: maps = enllaç a Google Maps (dades.lloc o, si no n'hi ha, el nom + barri).
-  l2: { t: 'Menjar', check: true, grup: 'Barri', maps: true },
-  l3: { t: 'Esplai', check: true, maps: true },
-  l4: { t: 'Cerves', check: true, maps: true }
+  // Sense marcar com a fets. grups: ordre fix de les pestanyes.
+  l2: { t: 'Menjar', check: false, grup: 'Barri', grups: ['Russafa', 'Beni', 'Patraix', 'Cabanyal', 'Aragó', 'Altres'], maps: true },
+  l3: { t: 'Esplai', check: false, maps: true },
+  l4: { t: 'Cerves', check: false, maps: true }
 };
-function mapsUrl(i) { const q = (i.dades && i.dades.lloc) || [i.text.replace(/^\(\w+\)\s*/, ''), i.seccio, 'València'].filter(Boolean).join(', '); return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q); }
+function mapsUrl(i) { const q = (i.dades && i.dades.lloc) || [i.text.replace(/^\(\w+\)\s*/, ''), i.seccio === 'Beni' ? 'Benimaclet' : i.seccio === 'Altres' ? '' : i.seccio, 'València'].filter(Boolean).join(', '); return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q); }
 const WIP = ['piscina'];
 const DIES = ['Dilluns', 'Dimarts', 'Dimecres', 'Dijous', 'Divendres', 'Dissabte', 'Diumenge'];
 let ui = { q: '', showDone: false, grup: '', unlocked: false };
@@ -335,7 +336,8 @@ function simple(l, title, back) {
   const q = ui.q.trim().toLowerCase();
   if (q) list = list.filter(i => (i.text + ' ' + i.notes + ' ' + i.seccio).toLowerCase().includes(q));
   let h = header(c.t || title, back);
-  const grups = c.grup ? [...new Set(all(l).map(i => i.seccio).filter(Boolean))].sort((a, b) => a.localeCompare(b)) : [];
+  const ord = (a, b) => c.grups ? ((c.grups.indexOf(a) + 1 || 99) - (c.grups.indexOf(b) + 1 || 99)) || a.localeCompare(b) : a.localeCompare(b);
+  const grups = c.grup ? [...new Set(all(l).map(i => i.seccio).filter(Boolean))].sort(ord) : [];
   if (c.grup) {
     h += '<div class="tabs"><button class="' + (!ui.grup ? 'act' : '') + '" onclick="ui.grup=\'\';render()">Tots</button>' + grups.map(g => '<button class="' + (ui.grup === g ? 'act' : '') + '" onclick="ui.grup=this.dataset.g;render()" data-g="' + esc(g) + '">' + esc(g) + '</button>').join('') + '</div>';
     if (ui.grup) list = list.filter(i => i.seccio === ui.grup);
@@ -346,7 +348,7 @@ function simple(l, title, back) {
     const rest = list.filter(i => !i.dades || !DIES.includes(i.dades.dia));
     if (rest.length) h += '<h2>Propostes</h2>' + rest.map(i => rowSimple(i, c)).join('');
   } else if (c.grup && !ui.grup) {
-    for (const [g, a] of [...groupBy(list, i => i.seccio || 'Sense ' + c.grup.toLowerCase())].sort((a, b) => a[0].localeCompare(b[0]))) h += '<h2>' + esc(g) + '</h2>' + a.map(i => rowSimple(i, c)).join('');
+    for (const [g, a] of [...groupBy(list, i => i.seccio || 'Sense ' + c.grup.toLowerCase())].sort((a, b) => ord(a[0], b[0]))) h += '<h2>' + esc(g) + '</h2>' + a.map(i => rowSimple(i, c)).join('');
   } else {
     h += list.map(i => rowSimple(i, c)).join('');
   }
