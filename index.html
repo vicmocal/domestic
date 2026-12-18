@@ -321,12 +321,20 @@ function shopStore(s, tenda) {
 function toggleCart(id) { const i = items[id]; i.estat = i.estat === 2 ? 1 : 2; save(i); }
 function finishShop(s) { all(s).filter(i => i.estat === 2).forEach(i => { i.estat = 0; i.actualitzat = Date.now(); items[i.id] = i; pending[i.id] = JSON.parse(JSON.stringify(i)); }); persist(); render(); later(); }
 
+// Menús nous: items de la llista 'menus' (dades.lid = llista dels plats); mateixa configuració que Poblet/Beni.
+const MENUS_FIXOS = ['menu-poblet', 'menu-beni'];
+function menusNous() { return all('menus').filter(x => x.dades && x.dades.lid); }
+function menusCfg() { for (const x of menusNous()) SIMPLE[x.dades.lid] = { t: 'Menú ' + x.text, check: false, dia: true }; }
+const esMenu = l => l === 'receptes' || MENUS_FIXOS.includes(l) || menusNous().some(x => x.dades.lid === l);
 function menuMenu() {
   return header('Menú', '') + '<div class="big">' +
     '<button class="tile" onclick="go(\'l/receptes\')"><span>📖</span><div>Menjars<br><small>' + all('receptes').length + ' plats</small></div></button>' +
     '<button class="tile" onclick="go(\'l/menu-poblet\')"><span>🏡</span><div>Menú Poblet</div></button>' +
-    '<button class="tile" onclick="go(\'l/menu-beni\')"><span>🏙️</span><div>Menú Beni</div></button></div>';
+    '<button class="tile" onclick="go(\'l/menu-beni\')"><span>🏙️</span><div>Menú Beni</div></button>' +
+    menusNous().map(x => '<button class="tile" onclick="go(\'l/' + x.dades.lid + '\')"><span>🍽️</span><div>Menú ' + esc(x.text) + '</div></button>').join('') + '</div>' +
+    '<div class="add" style="margin-top:20px"><input id="nou" placeholder="Crear un menú nou…" onkeydown="if(event.key===\'Enter\')newMenu()"><button class="btn" onclick="newMenu()">+</button></div>';
 }
+function newMenu() { const v = $('#nou').value.trim().replace(/^men[uú]\s+/i, ''); if (!v) return; create('menus', v.charAt(0).toUpperCase() + v.slice(1), { dades: { lid: 'm' + uid() } }); menusCfg(); render(); }
 
 function simple(l, title, back) {
   const c = SIMPLE[l] || { t: title, check: true };
@@ -626,7 +634,7 @@ let lastRoute = '';
 const p0 = r => r.split('/')[0];
 function render(keepFocus) {
   if (dragging) return;
-  espaisCfg();
+  espaisCfg(); menusCfg();
   const r = location.hash.replace(/^#\/?/, '');
   if (r !== lastRoute) { ui.q = ''; ui.grup = ''; ui.editing = false; if (!PRIVADES[p0(r)] && !r.startsWith('edit/')) ui.unlocked = false; lastRoute = r; window.scrollTo(0, 0); }
   const p = r.split('/');
@@ -638,7 +646,7 @@ function render(keepFocus) {
   else if (p[0] === 'l' && secOf(p[1])) h = privada(secOf(p[1]));
   else if (p[0] === 'l' && WIP.includes(p[1])) h = header(SIMPLE[p[1]].t, '') + '<div class="lock"><span>🚧</span><p><b>EN CONSTRUCCIÓ</b></p><p class="mut">Ho anirem fent pas a pas.</p></div>';
   else if (p[0] === 'l' && p[1] === 'acudits') h = jokes();
-  else if (p[0] === 'l' && SIMPLE[p[1]]) h = simple(p[1], SIMPLE[p[1]].t, ['receptes', 'menu-poblet', 'menu-beni'].includes(p[1]) ? 'menu' : '');
+  else if (p[0] === 'l' && SIMPLE[p[1]]) h = simple(p[1], SIMPLE[p[1]].t, esMenu(p[1]) ? 'menu' : '');
   else if (p[0] === 'llistes') h = lists();
   else if (p[0] === 'espais') h = espais();
   else if (p[0] === 'e') { const e = ESPAIS.find(x => x[0] === p[1]), x = espaisNous().find(x => x.dades.lid === p[1]); h = e ? simple(e[0], e[1], 'espais') : x ? simple(x.dades.lid, nice(x.text), 'espais').replace('<h1>', '<h1 onclick="go(\'edit/' + x.id + '\')">') : home(); }
