@@ -433,11 +433,18 @@ function addSimple(l) {
 
 // Espais: tres llistes que viuen a part d'«Altres llistes» (lid fixos de la migració de Trello).
 const ESPAIS = [['l3', 'Esplai', '🌳'], ['l4', 'Cerves', '🍺'], ['l2', 'Menjar', '🍴']];
+// Llistes noves d'Espais: items de 'llistes' amb dades.grup = 'espais'; mateixa configuració (sense fets, amb Maps).
+function espaisNous() { return all('llistes').filter(x => x.dades && x.dades.grup === 'espais'); }
+function espaisCfg() { for (const x of espaisNous()) SIMPLE[x.dades.lid] = { t: nice(x.text), check: false, maps: true }; }
 function espais() {
-  return header('Espais', '') + '<div class="grid">' + ESPAIS.map(([l, n, ic]) => '<button class="tile" onclick="go(\'e/' + l + '\')"><span>' + ic + '</span><div>' + n + '<br><small>' + ((k => k + (k === 1 ? ' lloc' : ' llocs'))(all(l).filter(i => i.estat !== 1).length)) + '</small></div></button>').join('') + '</div>';
+  const n = l => (k => k + (k === 1 ? ' lloc' : ' llocs'))(all(l).length);
+  const tile = (l, name, ic) => '<button class="tile" onclick="go(\'e/' + l + '\')">' + (ic ? '<span>' + ic + '</span>' : '') + '<div>' + esc(name) + '<br><small>' + n(l) + '</small></div></button>';
+  return header('Espais', '') + '<div class="grid">' + ESPAIS.map(([l, name, ic]) => tile(l, name, ic)).join('') + espaisNous().map(x => tile(x.dades.lid, nice(x.text), '📍')).join('') + '</div>' +
+    '<div class="add" style="margin-top:20px"><input id="nou" placeholder="Crear una llista nova…" onkeydown="if(event.key===\'Enter\')newEspai()"><button class="btn" onclick="newEspai()">+</button></div>';
 }
+function newEspai() { const v = $('#nou').value.trim(); if (!v) return; create('llistes', v, { dades: { lid: 'l' + uid(), grup: 'espais' } }); }
 function lists() {
-  const ls = all('llistes').filter(x => !ESPAIS.some(e => e[0] === x.dades.lid));
+  const ls = all('llistes').filter(x => !ESPAIS.some(e => e[0] === x.dades.lid) && x.dades.grup !== 'espais');
   let h = header('Altres llistes', '');
   h += '<div class="grid">' + ls.map(x => { const n = all(x.dades.lid).filter(i => i.estat !== 1).length; return '<button class="tile" onclick="go(\'llista/' + x.id + '\')"><div>' + esc(nice(x.text)) + '<br><small>' + n + ' elements</small></div></button>'; }).join('') + '</div>';
   if (!ls.length) h += '<div class="empty">Encara no hi ha llistes.</div>';
@@ -619,6 +626,7 @@ let lastRoute = '';
 const p0 = r => r.split('/')[0];
 function render(keepFocus) {
   if (dragging) return;
+  espaisCfg();
   const r = location.hash.replace(/^#\/?/, '');
   if (r !== lastRoute) { ui.q = ''; ui.grup = ''; ui.editing = false; if (!PRIVADES[p0(r)] && !r.startsWith('edit/')) ui.unlocked = false; lastRoute = r; window.scrollTo(0, 0); }
   const p = r.split('/');
@@ -633,7 +641,7 @@ function render(keepFocus) {
   else if (p[0] === 'l' && SIMPLE[p[1]]) h = simple(p[1], SIMPLE[p[1]].t, ['receptes', 'menu-poblet', 'menu-beni'].includes(p[1]) ? 'menu' : '');
   else if (p[0] === 'llistes') h = lists();
   else if (p[0] === 'espais') h = espais();
-  else if (p[0] === 'e') { const e = ESPAIS.find(x => x[0] === p[1]); h = e ? simple(e[0], e[1], 'espais') : home(); }
+  else if (p[0] === 'e') { const e = ESPAIS.find(x => x[0] === p[1]), x = espaisNous().find(x => x.dades.lid === p[1]); h = e ? simple(e[0], e[1], 'espais') : x ? simple(x.dades.lid, nice(x.text), 'espais').replace('<h1>', '<h1 onclick="go(\'edit/' + x.id + '\')">') : home(); }
   else if (p[0] === 'llista') { const x = items[p[1]]; h = x ? simple(x.dades.lid, nice(x.text), 'llistes').replace('<h1>', '<h1 onclick="go(\'edit/' + x.id + '\')">') : home(); }
   else if (p[0] === 'edit') h = edit(p[1]);
   else if (p[0] === 'config') h = config();
