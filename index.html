@@ -35,7 +35,7 @@ header h1{font-size:20px;font-weight:600;margin:0;flex:1;white-space:nowrap;over
 .row .sub{font-size:13px;color:var(--mut)}
 .map{flex:none;padding:6px 4px 6px 10px;font-size:18px;text-decoration:none;line-height:1}
 .cnt{display:inline-block;min-width:22px;padding:1px 7px;border-radius:99px;background:var(--acc);color:#fff;font-size:13px;text-align:center}
-.tile.verd .cnt{background:#fff;color:var(--acc)}
+.tile.verd .cnt{box-shadow:0 0 0 2px #fff}
 .drag{flex:none;padding:6px 4px 6px 10px;color:#c7c7cc;font-size:20px;line-height:1;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
 .row.dragging{background:#f2f2f7;border-radius:10px;box-shadow:0 2px 10px rgba(0,0,0,.12);position:relative;z-index:2}
 .chk{width:24px;height:24px;border-radius:50%;border:2px solid #c7c7cc;flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font-size:14px}
@@ -196,8 +196,8 @@ function home() {
     '<div class="brand"><h1>Domes<b>TIC</b></h1><p>El Poblet</p></div>' +
     (!cfg.url ? '<div class="note" style="margin-bottom:16px"><b>Connecta aquest aparell</b><p class="mut" style="margin:6px 0 10px">Enganxa ací l\'enllaç de connexió que t\'han passat.</p><div class="add"><input id="enllac" placeholder="https://vicmocal.github.io/domestic/#connecta…" autocomplete="off"><button class="btn" onclick="enganxaEnllac()">Connectar</button></div></div>' : '') +
     '<div class="grid">' +
-    t('compra/poblet', '🛒', 'Compra Poblet', np ? '<b class="cnt">' + np + '</b>' : '') +
-    t('compra/beni', '🧺', 'Compra Beni', nb ? '<b class="cnt">' + nb + '</b>' : '') +
+    t('compra/poblet', '🛒', 'Compra Poblet', bombollesTendes('poblet')) +
+    t('compra/beni', '🧺', 'Compra Beni', bombollesTendes('beni')) +
     t('tasques', '✅', 'Tasques', marcades('tasques') ? '<b class="cnt">' + marcades('tasques') + '</b>' : '') +
     t('converses', '💬', 'Converses', marcades('converses') ? '<b class="cnt">' + marcades('converses') + '</b>' : '') +
     t('menu', '🍽️', 'Menú') +
@@ -212,6 +212,14 @@ function home() {
 const TENDES = ['Consum', 'Mercadona', 'Lidl', 'Carrefour'];
 const LOGOS = { Consum: 'https://www.consum.es/sites/default/files/favicon-consum_0.png', Mercadona: 'https://www.mercadona.es/favicon.ico', Lidl: 'https://www.lidl.es/apple-touch-icon.png', Carrefour: 'https://www.carrefour.es/favicon.ico' };
 const logo = n => LOGOS[n] ? '<img class="logo" src="' + LOGOS[n] + '" alt="" referrerpolicy="no-referrer" onerror="this.replaceWith(\'🏪\')">' : '🏪';
+const COLOR_TENDA = { Consum: '#f07d00', Mercadona: '#1d9a4c', Lidl: '#0050aa', Carrefour: '#d6001c' };
+const bombolla = (k, col, t) => '<b class="cnt" style="background:' + col + '" title="' + esc(t) + '">' + k + '</b>';
+function bombollesTendes(s) {
+  const p = all(s).filter(i => i.estat > 0);
+  const b = TENDES.map(n => { const k = p.filter(i => tendaOf(i) === n).length; return k ? bombolla(k, COLOR_TENDA[n], n) : ''; }).join(' ');
+  const resta = p.filter(i => !TENDES.includes(tendaOf(i))).length;
+  return (b + (resta ? ' ' + bombolla(resta, '#8a8a8e', 'Qualsevol tenda') : '')).trim();
+}
 const DEF_TENDA = { poblet: 'Consum', beni: 'Mercadona' };
 const tendaOf = i => (i.dades && i.dades.tenda) || '';
 const pend = s => all(s).filter(i => i.estat > 0);
@@ -220,7 +228,7 @@ function shopMenu(s) {
   const t = (h, ic, name, sub) => '<button class="tile" onclick="go(\'' + h + '\')"><span>' + ic + '</span><div>' + name + (sub ? '<br><small>' + sub + '</small>' : '') + '</div></button>';
   return header(SHOPS[s], '') + '<div class="grid">' +
     t('compra/' + s + '/afegir', '📝', 'Llista de la compra', p.length ? '<b class="cnt">' + p.length + '</b>' : '').replace('class="tile"', 'class="tile ample"') +
-    TENDES.map(n => { const k = p.filter(i => tendaOf(i) === n).length; const b = t('compra/' + s + '/t/' + n, logo(n), n, k ? '<b class="cnt">' + k + '</b>' : ''); return k ? b.replace('class="tile"', 'class="tile verd"') : b; }).join('') + '</div>';
+    TENDES.map(n => { const k = p.filter(i => tendaOf(i) === n).length; const b = t('compra/' + s + '/t/' + n, logo(n), n, k ? bombolla(k, COLOR_TENDA[n], n) : ''); return k ? b.replace('class="tile"', 'class="tile verd"') : b; }).join('') + '</div>';
 }
 function shopTendes(s) {
   const nomes = LS.get('tendesNomes', true);
