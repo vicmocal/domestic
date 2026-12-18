@@ -33,6 +33,7 @@ header h1{font-size:20px;font-weight:600;margin:0;flex:1;white-space:nowrap;over
 .row .t{flex:1;min-width:0}
 .row .t div{overflow-wrap:anywhere}
 .row .sub{font-size:13px;color:var(--mut)}
+.map{flex:none;padding:6px 4px 6px 10px;font-size:18px;text-decoration:none;line-height:1}
 .drag{flex:none;padding:6px 4px 6px 10px;color:#c7c7cc;font-size:20px;line-height:1;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
 .row.dragging{background:#f2f2f7;border-radius:10px;box-shadow:0 2px 10px rgba(0,0,0,.12);position:relative;z-index:2}
 .chk{width:24px;height:24px;border-radius:50%;border:2px solid #c7c7cc;flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font-size:14px}
@@ -171,8 +172,13 @@ const SIMPLE = {
   'regals-vero': { t: 'Regals', check: true, grup: 'Persona' },
   receptes: { t: 'Menjars', check: false, grup: 'Categoria' },
   'menu-poblet': { t: 'Menú Poblet', check: false, dia: true },
-  'menu-beni': { t: 'Menú Beni', check: false, dia: true }
+  'menu-beni': { t: 'Menú Beni', check: false, dia: true },
+  // Espais: maps = enllaç a Google Maps (dades.lloc o, si no n'hi ha, el nom + barri).
+  l2: { t: 'Menjar', check: true, grup: 'Barri', maps: true },
+  l3: { t: 'Esplai', check: true, maps: true },
+  l4: { t: 'Cerves', check: true, maps: true }
 };
+function mapsUrl(i) { const q = (i.dades && i.dades.lloc) || [i.text.replace(/^\(\w+\)\s*/, ''), i.seccio, 'València'].filter(Boolean).join(', '); return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q); }
 const WIP = ['piscina'];
 const DIES = ['Dilluns', 'Dimarts', 'Dimecres', 'Dijous', 'Divendres', 'Dissabte', 'Diumenge'];
 let ui = { q: '', showDone: false, grup: '', unlocked: false };
@@ -357,6 +363,7 @@ function rowSimple(i, c) {
   return '<div class="row ' + (i.estat === 1 && c.check ? (c.ara ? 'on' : 'on done') : '') + '" data-id="' + i.id + '" onclick="go(\'edit/' + i.id + '\')">' +
     (c.check ? '<div class="chk" onclick="event.stopPropagation();toggleDone(\'' + i.id + '\')">' + (i.estat === 1 ? '✓' : '') + '</div>' : '') +
     '<div class="t"><div>' + esc(i.text) + '</div>' + (sub.length ? '<div class="sub">' + esc(sub.join(' · ')) + '</div>' : '') + '</div>' +
+    (c.maps ? '<a class="map" href="' + esc(mapsUrl(i)) + '" target="_blank" rel="noopener" onclick="event.stopPropagation()" aria-label="Obrir a Google Maps">📍</a>' : '') +
     (drag ? '<div class="drag" onclick="event.stopPropagation()" onpointerdown="dragStart(event)" aria-label="Arrossega per canviar la prioritat">⠿</div>' : '') + '</div>';
 }
 // ---------- Reordenar arrossegant (prioritat de les tasques) ----------
@@ -493,6 +500,7 @@ function edit(id) {
   else if (c.grup) h += '<label>' + c.grup + '</label><input id="e_sec" list="secs" value="' + esc(i.seccio) + '"><datalist id="secs">' + secs.map(s => '<option value="' + esc(s) + '">').join('') + '</datalist>';
   if (isShop) h += '<label>Tenda</label><select id="e_tenda">' + selOpts(TENDES, (i.dades || {}).tenda || '', 'Qualsevol') + '</select>';
   if (c.qui) h += '<label>Qui</label><select id="e_qui"><option value="">Ningú en concret</option>' + ['Víc', 'Vero', 'Els dos'].map(q => '<option ' + ((i.dades || {}).qui === q ? 'selected' : '') + '>' + q + '</option>').join('') + '</select>';
+  if (c.maps) h += '<label>Ubicació (per a Google Maps)</label><input id="e_lloc" placeholder="Nom, carrer, València" value="' + esc((i.dades || {}).lloc || '') + '"><p class="mut"><a href="' + esc(mapsUrl(i)) + '" target="_blank" rel="noopener">📍 Obrir a Google Maps</a></p>';
   if (c.data) h += '<label>Data</label><input id="e_data" type="date" value="' + esc((i.dades || {}).data || '') + '">';
   if (c.dia) h += '<label>Dia</label><select id="e_dia"><option value="">Sense dia (proposta)</option>' + DIES.map(d => '<option ' + ((i.dades || {}).dia === d ? 'selected' : '') + '>' + d + '</option>').join('') + '</select>';
   if (!isList) h += '<label>' + (i.llista === 'acudits' ? 'Continuació' : 'Notes') + '</label><textarea id="e_notes">' + esc(i.notes) + '</textarea>';
@@ -508,7 +516,7 @@ function saveEdit(id, stay) {
   if (v('#e_sec') !== undefined) i.seccio = v('#e_sec').trim();
   if (v('#e_notes') !== undefined) i.notes = v('#e_notes');
   i.dades = Object.assign({}, i.dades);
-  for (const k of ['qui', 'data', 'dia', 'tenda']) if (v('#e_' + k) !== undefined) i.dades[k] = v('#e_' + k);
+  for (const k of ['qui', 'data', 'dia', 'tenda', 'lloc']) if (v('#e_' + k) !== undefined) i.dades[k] = v('#e_' + k);
   ui.editing = false; save(i); if (!stay) history.back();
 }
 // Tasques ⇄ Converses, dins de la llista de la mateixa persona.
