@@ -576,8 +576,9 @@ function novaLlista(sec) {
   LS.set('tab-' + sec, x.dades.lid); llistesCfg(); render();
 }
 // Cada llista de Tasques/Converses té un color: Víc, Vero i després les afegides, per ordre.
-const COLORS_PERSONA = { 'Víc': '#2f6fdf', 'Vero': '#d0459a' };
-const COLORS_LLISTA = ['#e08a1e', '#7b52c4', '#1f9e8f', '#c0392b', '#6d8b2f', '#8a6d3b'];
+const COLORS_PERSONA = { 'Víc': '#f5c518', 'Vero': '#d0459a' };
+const COLORS_LLISTA = ['#7b52c4', '#1f9e8f', '#e0761e', '#2f6fdf', '#c0392b', '#6d8b2f'];
+const GROC = '#f5c518', txtDe = c => c === GROC ? '#1c1c1e' : '#fff'; // sobre groc, text fosc
 function llistesColor(sec) {
   return Object.keys(PERSONES).map(n => ({ lid: PERSONES[n][sec], nom: n, color: COLORS_PERSONA[n] }))
     .concat(llistesDe(sec).map((x, k) => ({ lid: x.dades.lid, nom: x.text, color: COLORS_LLISTA[k % COLORS_LLISTA.length], item: x })));
@@ -585,7 +586,7 @@ function llistesColor(sec) {
 // Inici: una bombolla del color de cada llista amb les seues marcades («es pot fer»).
 function bombolles(sec) {
   return llistesColor(sec).map(x => ({ x, n: all(x.lid).filter(i => i.estat === 1).length })).filter(o => o.n)
-    .map(o => bombolla(o.n, o.x.color, o.x.nom)).join(' ');
+    .map(o => bombolla(o.n, o.x.color, o.x.nom).replace('style="', 'style="color:' + txtDe(o.x.color) + ';')).join(' ');
 }
 function triaPersona(n) { LS.set('qui', n); render(); }
 function privada(sec) {
@@ -596,7 +597,7 @@ function privada(sec) {
     const extra = llistesDe(sec), sel = extra.find(x => x.dades.lid === LS.get('tab-' + sec, ''));
     const actiu = sel ? sel.dades.lid : PERSONES[n][sec];
     const tabs = '<div class="tabs">' + llistesColor(sec).map(x => {
-      const on = x.lid === actiu, st = on ? ' style="background:' + x.color + ';color:#fff"' : '';
+      const on = x.lid === actiu, st = on ? ' style="background:' + x.color + ';color:' + txtDe(x.color) + '"' : '';
       const clk = x.item ? 'LS.set(\'tab-' + sec + '\',\'' + x.lid + '\');render()' : 'LS.set(\'tab-' + sec + '\',\'\');triaPersona(\'' + x.nom + '\')';
       return '<button' + st + ' onclick="' + clk + '">' + (on ? '' : '<i class="dot" style="background:' + x.color + '"></i>') + esc(x.nom) + '</button>';
     }).join('') + '<button onclick="novaLlista(\'' + sec + '\')" aria-label="Llista nova">＋</button></div>';
