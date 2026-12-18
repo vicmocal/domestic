@@ -160,8 +160,9 @@ function groupBy(arr, f) { const m = new Map(); arr.forEach(x => { const k = f(x
 const SHOPS = { poblet: 'Compra Poblet', beni: 'Compra Beni' };
 const SECS = ['Fruita i verdura', 'Per a picar', 'Fresc: carn, peix i pa', 'Despensa', 'Higiene', 'Begudes', 'Neteja', 'Esmorzar i làctics', 'Embotit i formatge', 'Altres'];
 const SIMPLE = {
-  tasques: { t: 'Tasques', check: true, data: true, ordre: true },
-  'tasques-vero': { t: 'Tasques', check: true, data: true, ordre: true },
+  // ara: la marca vol dir «es pot fer ara» (no «feta»); les fetes s'esborren.
+  tasques: { t: 'Tasques', check: true, data: true, ordre: true, ara: true },
+  'tasques-vero': { t: 'Tasques', check: true, data: true, ordre: true, ara: true },
   converses: { t: 'Converses pendents', check: true, qui: true },
   acudits: { t: 'Acudits', check: true },
   piscina: { t: 'Manteniment piscina', check: true, data: true, stamp: true },
@@ -321,7 +322,7 @@ function simple(l, title, back) {
   const c = SIMPLE[l] || { t: title, check: true };
   let list = all(l);
   const done = list.filter(i => i.estat === 1).length;
-  if (c.check && !ui.showDone) list = list.filter(i => i.estat !== 1);
+  if (c.check && !c.ara && !ui.showDone) list = list.filter(i => i.estat !== 1);
   const q = ui.q.trim().toLowerCase();
   if (q) list = list.filter(i => (i.text + ' ' + i.notes + ' ' + i.seccio).toLowerCase().includes(q));
   let h = header(c.t || title, back);
@@ -341,7 +342,8 @@ function simple(l, title, back) {
     h += list.map(i => rowSimple(i, c)).join('');
   }
   if (!list.length) h += '<div class="empty">' + (q ? 'Res amb «' + esc(ui.q) + '». Prem + per afegir-ho.' : 'Res per ací.') + '</div>';
-  if (c.check && done) h += '<button class="btn sec wide" onclick="ui.showDone=!ui.showDone;render()">' + (ui.showDone ? 'Amagar' : 'Mostrar') + ' els fets (' + done + ')</button>';
+  if (c.ara && list.length) h += '<p class="mut">✓ es pot fer ara · ○ recordatori. Quan l\'acabes, obri-la i esborra-la.</p>';
+  if (c.check && !c.ara && done) h += '<button class="btn sec wide" onclick="ui.showDone=!ui.showDone;render()">' + (ui.showDone ? 'Amagar' : 'Mostrar') + ' els fets (' + done + ')</button>';
   return h;
 }
 function rowSimple(i, c) {
@@ -349,8 +351,8 @@ function rowSimple(i, c) {
   if (i.dades && i.dades.qui) sub.push(i.dades.qui);
   if (i.dades && i.dades.data) sub.push(new Date(i.dades.data + 'T12:00').toLocaleDateString('ca', { day: 'numeric', month: 'short' }));
   if (i.notes && !c.stamp) sub.push(i.notes.replace(/\s+/g, ' ').slice(0, 70));
-  const drag = c.ordre && !ui.q.trim() && i.estat !== 1;
-  return '<div class="row ' + (i.estat === 1 && c.check ? 'on done' : '') + '" data-id="' + i.id + '" onclick="go(\'edit/' + i.id + '\')">' +
+  const drag = c.ordre && !ui.q.trim() && (i.estat !== 1 || c.ara);
+  return '<div class="row ' + (i.estat === 1 && c.check ? (c.ara ? 'on' : 'on done') : '') + '" data-id="' + i.id + '" onclick="go(\'edit/' + i.id + '\')">' +
     (c.check ? '<div class="chk" onclick="event.stopPropagation();toggleDone(\'' + i.id + '\')">' + (i.estat === 1 ? '✓' : '') + '</div>' : '') +
     '<div class="t"><div>' + esc(i.text) + '</div>' + (sub.length ? '<div class="sub">' + esc(sub.join(' · ')) + '</div>' : '') + '</div>' +
     (drag ? '<div class="drag" onclick="event.stopPropagation()" onpointerdown="dragStart(event)" aria-label="Arrossega per canviar la prioritat">⠿</div>' : '') + '</div>';
@@ -371,7 +373,7 @@ function dragStart(e) {
   const end = () => {
     removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end);
     row.classList.remove('dragging'); dragging = null;
-    reorder([...row.parentNode.querySelectorAll('.row[data-id]')].map(x => x.dataset.id).filter(id => items[id] && items[id].estat !== 1));
+    reorder([...row.parentNode.querySelectorAll('.row[data-id]')].filter(x => x.querySelector('.drag')).map(x => x.dataset.id).filter(id => items[id]));
   };
   addEventListener('pointermove', move, { passive: false }); addEventListener('pointerup', end); addEventListener('pointercancel', end);
 }
