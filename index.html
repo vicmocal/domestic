@@ -194,6 +194,7 @@ function home() {
     t('l/acudits', '😄', 'Acudits', all('acudits').length ? all('acudits').filter(i => i.estat !== 1).length + ' per contar' : '') +
     t('l/piscina', '🏊', 'Manteniment piscina') +
     t('regals', '🎁', 'Regals', '🔒') +
+    t('espais', '📍', 'Espais') +
     t('llistes', '📋', 'Altres llistes') + '</div>';
 }
 
@@ -400,8 +401,13 @@ function addSimple(l) {
   const el = $('#nou'); if (el) el.focus();
 }
 
+// Espais: tres llistes que viuen a part d'«Altres llistes» (lid fixos de la migració de Trello).
+const ESPAIS = [['l3', 'Esplai', '🌳'], ['l4', 'Cerves', '🍺'], ['l2', 'Menjar', '🍴']];
+function espais() {
+  return header('Espais', '') + '<div class="grid">' + ESPAIS.map(([l, n, ic]) => '<button class="tile" onclick="go(\'e/' + l + '\')"><span>' + ic + '</span><div>' + n + '<br><small>' + ((k => k + (k === 1 ? ' lloc' : ' llocs'))(all(l).filter(i => i.estat !== 1).length)) + '</small></div></button>').join('') + '</div>';
+}
 function lists() {
-  const ls = all('llistes');
+  const ls = all('llistes').filter(x => !ESPAIS.some(e => e[0] === x.dades.lid));
   let h = header('Altres llistes', '');
   h += '<div class="grid">' + ls.map(x => { const n = all(x.dades.lid).filter(i => i.estat !== 1).length; return '<button class="tile" onclick="go(\'llista/' + x.id + '\')"><div>' + esc(nice(x.text)) + '<br><small>' + n + ' elements</small></div></button>'; }).join('') + '</div>';
   if (!ls.length) h += '<div class="empty">Encara no hi ha llistes.</div>';
@@ -593,6 +599,8 @@ function render(keepFocus) {
   else if (p[0] === 'l' && p[1] === 'acudits') h = jokes();
   else if (p[0] === 'l' && SIMPLE[p[1]]) h = simple(p[1], SIMPLE[p[1]].t, ['receptes', 'menu-poblet', 'menu-beni'].includes(p[1]) ? 'menu' : '');
   else if (p[0] === 'llistes') h = lists();
+  else if (p[0] === 'espais') h = espais();
+  else if (p[0] === 'e') { const e = ESPAIS.find(x => x[0] === p[1]); h = e ? simple(e[0], e[1], 'espais') : home(); }
   else if (p[0] === 'llista') { const x = items[p[1]]; h = x ? simple(x.dades.lid, nice(x.text), 'llistes').replace('<h1>', '<h1 onclick="go(\'edit/' + x.id + '\')">') : home(); }
   else if (p[0] === 'edit') h = edit(p[1]);
   else if (p[0] === 'config') h = config();
