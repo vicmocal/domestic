@@ -169,7 +169,7 @@ const SIMPLE = {
   piscina: { t: 'Manteniment piscina', check: true, data: true, stamp: true },
   regals: { t: 'Regals', check: true, grup: 'Persona' },
   'regals-vero': { t: 'Regals', check: true, grup: 'Persona' },
-  receptes: { t: 'Receptari', check: false, grup: 'Categoria' },
+  receptes: { t: 'Menjars', check: false, grup: 'Categoria' },
   'menu-poblet': { t: 'Menú Poblet', check: false, dia: true },
   'menu-beni': { t: 'Menú Beni', check: false, dia: true }
 };
@@ -314,7 +314,7 @@ function finishShop(s) { all(s).filter(i => i.estat === 2).forEach(i => { i.esta
 
 function menuMenu() {
   return header('Menú', '') + '<div class="big">' +
-    '<button class="tile" onclick="go(\'l/receptes\')"><span>📖</span><div>Receptari<br><small>' + all('receptes').length + ' receptes</small></div></button>' +
+    '<button class="tile" onclick="go(\'l/receptes\')"><span>📖</span><div>Menjars<br><small>' + all('receptes').length + ' plats</small></div></button>' +
     '<button class="tile" onclick="go(\'l/menu-poblet\')"><span>🏡</span><div>Menú Poblet</div></button>' +
     '<button class="tile" onclick="go(\'l/menu-beni\')"><span>🏙️</span><div>Menú Beni</div></button></div>';
 }
