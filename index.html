@@ -70,6 +70,7 @@ label{display:block;font-size:13px;color:var(--mut);margin:14px 0 6px}
 .lock span{font-size:56px;display:block;margin-bottom:10px}
 .mut{color:var(--mut);font-size:14px}
 .tile.ample{grid-column:span 2;min-height:72px}
+.logo.logo-gen{display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:14px}
 .logo{width:32px;height:32px;border-radius:8px;background:#fff;object-fit:contain;display:block}
 .tile.verd{background:var(--acc);color:#fff}
 .tile.verd small{color:rgba(255,255,255,.85)}
@@ -210,15 +211,30 @@ function home() {
     t('feretes', '🧸', 'Activitats feretes') + '</div>';
 }
 
-const TENDES = ['Consum', 'Mercadona', 'Lidl', 'Carrefour', 'Miscota', 'Javi-Beni'];
-const LOGOS = { Consum: 'https://www.consum.es/sites/default/files/favicon-consum_0.png', Mercadona: 'https://www.mercadona.es/favicon.ico', Lidl: 'https://www.lidl.es/apple-touch-icon.png', Carrefour: 'https://www.carrefour.es/favicon.ico', Miscota: 'https://www.miscota.es/favicon.ico' };
-const logo = n => LOGOS[n] ? '<img class="logo" src="' + LOGOS[n] + '" alt="" referrerpolicy="no-referrer" onerror="this.replaceWith(\'🏪\')">' : '🏪';
+const TENDES_BASE = ['Consum', 'Mercadona', 'Lidl', 'Carrefour', 'Miscota', 'Javi-Beni'];
+// Tendes afegides per l'usuari: llista 'tendes', amb dades { web, color }
+const tendesNoves = () => all('tendes');
+const tendes = () => TENDES_BASE.concat(tendesNoves().map(t => t.text).filter(n => !TENDES_BASE.includes(n)));
+const favUrl = d => 'https://www.google.com/s2/favicons?sz=128&domain=' + encodeURIComponent(d);
+const tendaNova = n => tendesNoves().find(t => t.text === n);
+const PALETA = ['#00897b', '#c2185b', '#3949ab', '#f9a825', '#6d4c41', '#e64a19', '#5e35b1', '#00838f'];
+const colorTenda = n => COLOR_TENDA[n] || ((tendaNova(n) || {}).dades || {}).color || '#8a8a8e';
+const inicials = n => n.split(/[\s-]+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
+const genLogo = (ini, col) => '<span class="logo logo-gen" style="background:' + col + '">' + esc(ini) + '</span>';
+const logoGen = n => genLogo(inicials(n), colorTenda(n));
+const LOGOS = { Consum: 'https://www.consum.es/sites/default/files/favicon-consum_0.png', Mercadona: 'https://www.mercadona.es/favicon.ico', Lidl: 'https://www.lidl.es/apple-touch-icon.png', Carrefour: 'https://www.carrefour.es/favicon.ico', Miscota: favUrl('miscota.es') };
+function logo(n) {
+  const web = ((tendaNova(n) || {}).dades || {}).web;
+  const u = LOGOS[n] || (web ? favUrl(web) : '');
+  if (!u) return logoGen(n);
+  return '<img class="logo" src="' + esc(u) + '" alt="" referrerpolicy="no-referrer" data-n="' + esc(n) + '" onload="if(this.naturalWidth<20)this.onerror()" onerror="this.outerHTML=logoGen(this.dataset.n)">';
+}
 const COLOR_TENDA = { Consum: '#f07d00', Mercadona: '#1d9a4c', Lidl: '#0050aa', Carrefour: '#d6001c', Miscota: '#7b3fa0', 'Javi-Beni': '#8d5524' };
 const bombolla = (k, col, t) => '<b class="cnt" style="background:' + col + '" title="' + esc(t) + '">' + k + '</b>';
 function bombollesTendes(s) {
   const p = all(s).filter(i => i.estat > 0);
-  const b = TENDES.map(n => { const k = p.filter(i => tendaOf(i) === n).length; return k ? bombolla(k, COLOR_TENDA[n], n) : ''; }).join(' ');
-  const resta = p.filter(i => !TENDES.includes(tendaOf(i))).length;
+  const b = tendes().map(n => { const k = p.filter(i => tendaOf(i) === n).length; return k ? bombolla(k, colorTenda(n), n) : ''; }).join(' ');
+  const resta = p.filter(i => !tendes().includes(tendaOf(i))).length;
   return (b + (resta ? ' ' + bombolla(resta, '#8a8a8e', 'Qualsevol tenda') : '')).trim();
 }
 const DEF_TENDA = { poblet: 'Consum', beni: 'Mercadona' };
@@ -229,8 +245,35 @@ function shopMenu(s) {
   const t = (h, ic, name, sub) => '<button class="tile" onclick="go(\'' + h + '\')"><span>' + ic + '</span><div>' + name + (sub ? '<br><small>' + sub + '</small>' : '') + '</div></button>';
   return header(SHOPS[s], '') + '<div class="grid">' +
     t('compra/' + s + '/afegir', '📝', 'Llista de la compra', p.length ? '<b class="cnt">' + p.length + '</b>' : '').replace('class="tile"', 'class="tile ample"') +
-    TENDES.map(n => { const k = p.filter(i => tendaOf(i) === n).length; const b = t('compra/' + s + '/t/' + n, logo(n), n, k ? bombolla(k, COLOR_TENDA[n], n) : ''); return k ? b.replace('class="tile"', 'class="tile verd"') : b; }).join('') + '</div>';
+    tendes().map(n => { const k = p.filter(i => tendaOf(i) === n).length; const b = t('compra/' + s + '/t/' + n, logo(n), n, k ? bombolla(k, colorTenda(n), n) : ''); return k ? b.replace('class="tile"', 'class="tile verd"') : b; }).join('') + '</div>' +
+    '<button class="btn sec wide" onclick="go(\'compra/' + s + '/nova-tenda\')">➕ Afegir una altra tenda</button>';
 }
+function novaTendaForm(s) {
+  const nom = ui.q.trim(); const web = ui.web !== undefined ? ui.web : (nom ? nom.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '') + '.es' : '');
+  let h = header('Afegir tenda', 'compra/' + s) +
+    '<label>Nom de la tenda</label><input id="nt_nom" value="' + esc(ui.q) + '" placeholder="Per exemple: Aldi" oninput="ui.q=this.value;ui.web=undefined;render(true)" autocomplete="off">' +
+    '<label>Web (per a buscar-ne el logo)</label><input id="nt_web" value="' + esc(web) + '" placeholder="aldi.es" oninput="ui.web=this.value;render(true)" autocomplete="off" autocapitalize="off">';
+  if (nom) {
+    const color = PALETA[tendesNoves().length % PALETA.length];
+    const d = web.replace(/^https?:\/\//, '').replace(/\/.*$/, '').trim();
+    h += '<div class="note" style="display:flex;align-items:center;gap:12px;margin-top:16px">' +
+      (d ? '<img class="logo" src="' + esc(favUrl(d)) + '" alt="" referrerpolicy="no-referrer" data-c="' + color + '" data-i="' + esc(inicials(nom)) + '" onload="if(this.naturalWidth<20)this.onerror()" onerror="this.outerHTML=genLogo(this.dataset.i,this.dataset.c)">' : genLogo(inicials(nom), color)) +
+      '<div><b>' + esc(nom) + '</b><div class="mut">Si no troba el logo, en crea un amb les inicials.</div></div></div>';
+    if (tendes().some(n => n.toLowerCase() === nom.toLowerCase())) h += '<p class="mut">Ja hi ha una tenda amb eixe nom.</p>';
+    else h += '<button class="btn wide" onclick="guardaTenda(\'' + s + '\')">Afegir la tenda</button>';
+  }
+  const meues = tendesNoves();
+  if (meues.length) h += '<h2>Tendes afegides</h2>' + meues.map(t => '<div class="row" style="cursor:default">' + logo(t.text) + '<div class="t">' + esc(t.text) + '<div class="sub">' + esc((t.dades || {}).web || '') + '</div></div><button class="icon" style="color:var(--mut);font-size:18px" onclick="esborraTenda(\'' + t.id + '\')">✕</button></div>').join('');
+  return h;
+}
+function guardaTenda(s) {
+  const nom = ui.q.trim(); if (!nom) return;
+  const web = ($('#nt_web').value || '').replace(/^https?:\/\//, '').replace(/\/.*$/, '').trim();
+  create('tendes', nom, { dades: { web, color: PALETA[tendesNoves().length % PALETA.length] } });
+  ui.q = ''; ui.web = undefined; go('compra/' + s);
+}
+function esborraTenda(id) { const t = items[id]; if (!t || !confirm('Llevar la tenda «' + t.text + '»? Els productes que hi tenia passaran a qualsevol tenda.')) return; t.esborrat = 1; save(t); }
+
 function shopTendes(s) {
   const nomes = LS.get('tendesNomes', true);
   const q = ui.q.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -242,7 +285,7 @@ function shopTendes(s) {
     '<p class="mut">Toca la tenda on compreu cada producte. Sense tenda = es pot comprar a qualsevol. ' + falta + ' sense tenda.</p>' +
     '<div class="tabs"><button class="' + (nomes ? 'act' : '') + '" onclick="LS.set(\'tendesNomes\',true);render()">Sense tenda</button><button class="' + (!nomes ? 'act' : '') + '" onclick="LS.set(\'tendesNomes\',false);render()">Tots</button></div>' +
     '<div class="add"><input id="q" type="search" placeholder="🔍 Buscar producte" value="' + esc(ui.q) + '" oninput="ui.q=this.value;render(true)" autocomplete="off"></div>';
-  for (const [sec, arr] of bySec(list)) h += '<h2>' + esc(sec) + '</h2>' + arr.map(i => '<div class="row" style="cursor:default;flex-wrap:wrap"><div class="t" style="min-width:40%">' + esc(i.text) + '</div><div class="chips">' + TENDES.map(n => '<button class="' + (tendaOf(i) === n ? 'act' : '') + '" onclick="setTenda(\'' + i.id + '\',\'' + n + '\')">' + n + '</button>').join('') + '</div></div>').join('');
+  for (const [sec, arr] of bySec(list)) h += '<h2>' + esc(sec) + '</h2>' + arr.map(i => '<div class="row" style="cursor:default;flex-wrap:wrap"><div class="t" style="min-width:40%">' + esc(i.text) + '</div><div class="chips">' + tendes().map(n => '<button class="' + (tendaOf(i) === n ? 'act' : '') + '" onclick="setTenda(\'' + i.id + '\',\'' + n + '\')">' + n + '</button>').join('') + '</div></div>').join('');
   if (!list.length) h += '<div class="empty">' + (nomes && !q ? 'Tots els productes ja tenen tenda. 🎉' : 'Cap producte.') + '</div>';
   return h;
 }
@@ -255,7 +298,9 @@ function selOpts(list, cur, none) { return (none !== undefined ? '<option value=
 const ALIES_TENDA = { consum: 'Consum', mercadona: 'Mercadona', merca: 'Mercadona', lidl: 'Lidl', carrefour: 'Carrefour', carre: 'Carrefour', miscota: 'Miscota', 'javi-beni': 'Javi-Beni', javi: 'Javi-Beni' };
 function llegeixTenda(txt) {
   let tenda = '';
-  const nom = txt.replace(/(^|\s)(?:(?:de|del|al|a|en|d')\s*)?(consum|mercadona|merca|lidl|carrefour|carre|miscota|javi-beni|javi)(?=\s|$)/gi, (m, pre, w) => { tenda = ALIES_TENDA[w.toLowerCase()]; return pre; }).replace(/\s+/g, ' ').trim();
+  const alies = Object.assign({}, ALIES_TENDA); tendesNoves().forEach(t => { alies[t.text.toLowerCase()] = t.text; });
+  const noms = Object.keys(alies).sort((a, b) => b.length - a.length).map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  const nom = txt.replace(new RegExp("(^|\\s)(?:(?:de|del|al|a|en|d')\\s*)?(" + noms + ")(?=\\s|$)", 'gi'), (m, pre, w) => { tenda = alies[w.toLowerCase()]; return pre; }).replace(/\s+/g, ' ').trim();
   return tenda && nom ? { nom, tenda } : { nom: txt.trim(), tenda: '' };
 }
 function shopAdd(s) {
@@ -294,7 +339,7 @@ function shopAdd(s) {
 function newForm(s, none) {
   const pq = llegeixTenda(ui.q);
   return '<div class="note" style="margin-top:16px"><b>' + (none ? 'No hi ha cap producte així. ' : '') + 'Crear «' + esc(pq.nom) + '»</b>' +
-    '<label>Tenda</label><select id="n_tenda">' + selOpts(TENDES, pq.tenda || DEF_TENDA[s] || '', 'Qualsevol') + '</select>' +
+    '<label>Tenda</label><select id="n_tenda">' + selOpts(tendes(), pq.tenda || DEF_TENDA[s] || '', 'Qualsevol') + '</select>' +
     '<label>Secció</label><select id="n_sec">' + selOpts(SECS, ui.grup && SECS.includes(ui.grup) ? ui.grup : 'Altres') + '</select>' +
     '<button class="btn wide" onclick="newProduct(\'' + s + '\')">Crear i afegir a la llista</button></div>';
 }
@@ -310,7 +355,7 @@ function shopList(s) {
   let h = header('Llista · ' + SHOPS[s], 'compra/' + s);
   if (!list.length) return h + '<div class="empty">La llista està buida.<br><br><button class="btn" onclick="go(\'compra/' + s + '/afegir\')">Afegir productes</button></div>';
   h += '<p class="mut">' + list.length + ' per comprar. Toca ✕ per llevar-lo, o el nom per canviar la tenda.</p>';
-  for (const t of [...TENDES, '']) {
+  for (const t of [...tendes(), '']) {
     const arr = list.filter(i => tendaOf(i) === t); if (!arr.length) continue;
     h += '<h2>' + (t || 'Qualsevol tenda') + '</h2>' + arr.map(i => '<div class="row ' + (i.estat === 2 ? 'done' : '') + '"><div class="t" onclick="go(\'edit/' + i.id + '\')"><div>' + esc(i.text) + '</div>' + (i.notes ? '<div class="sub">' + esc(i.notes.slice(0, 80)) + '</div>' : '') + '</div><button class="icon" style="color:var(--mut);font-size:18px" onclick="unNeed(\'' + i.id + '\')">✕</button></div>').join('');
   }
@@ -630,7 +675,7 @@ function edit(id) {
   h += '<label>' + (i.llista === 'acudits' ? 'Acudit' : 'Nom') + '</label><input id="e_text" value="' + esc(i.text) + '">';
   if (isShop) h += '<label>Secció</label><select id="e_sec">' + selOpts(SECS.includes(i.seccio) ? SECS : SECS.concat(i.seccio), i.seccio || 'Altres') + '</select>';
   else if (c.grup) h += '<label>' + c.grup + '</label><input id="e_sec" list="secs" value="' + esc(i.seccio) + '"><datalist id="secs">' + secs.map(s => '<option value="' + esc(s) + '">').join('') + '</datalist>';
-  if (isShop) h += '<label>Tenda</label><select id="e_tenda">' + selOpts(TENDES, (i.dades || {}).tenda || '', 'Qualsevol') + '</select>';
+  if (isShop) h += '<label>Tenda</label><select id="e_tenda">' + selOpts(tendes(), (i.dades || {}).tenda || '', 'Qualsevol') + '</select>';
   if (c.qui) h += '<label>Qui</label><select id="e_qui"><option value="">Ningú en concret</option>' + ['Víc', 'Vero', 'Els dos'].map(q => '<option ' + ((i.dades || {}).qui === q ? 'selected' : '') + '>' + q + '</option>').join('') + '</select>';
   if (c.maps) h += '<label>Ubicació (per a Google Maps)</label><input id="e_lloc" placeholder="Nom, carrer, València" value="' + esc((i.dades || {}).lloc || '') + '"><p class="mut"><a href="' + esc(mapsUrl(i)) + '" target="_blank" rel="noopener">📍 Obrir a Google Maps</a></p>';
   if (c.data) h += '<label>Data</label><input id="e_data" type="date" value="' + esc((i.dades || {}).data || '') + '">';
@@ -731,11 +776,11 @@ function render(keepFocus) {
   if (dragging) return;
   espaisCfg(); menusCfg(); llistesCfg();
   const r = location.hash.replace(/^#\/?/, '');
-  if (r !== lastRoute) { ui.q = ''; ui.grup = ''; ui.editing = false; if (!PRIVADES[p0(r)] && !r.startsWith('edit/')) ui.unlocked = false; lastRoute = r; window.scrollTo(0, 0); }
+  if (r !== lastRoute) { ui.web = undefined; ui.q = ''; ui.grup = ''; ui.editing = false; if (!PRIVADES[p0(r)] && !r.startsWith('edit/')) ui.unlocked = false; lastRoute = r; window.scrollTo(0, 0); }
   const p = r.split('/');
   let h;
   if (!r) h = home();
-  else if (p[0] === 'compra' && SHOPS[p[1]]) h = p[2] === 'afegir' ? shopAdd(p[1]) : p[2] === 't' && TENDES.includes(decodeURIComponent(p[3] || '')) ? shopStore(p[1], decodeURIComponent(p[3])) : p[2] === 'llista' ? shopList(p[1]) : p[2] === 'tendes' ? shopTendes(p[1]) : shopMenu(p[1]);
+  else if (p[0] === 'compra' && SHOPS[p[1]]) h = p[2] === 'afegir' ? shopAdd(p[1]) : p[2] === 't' && tendes().includes(decodeURIComponent(p[3] || '')) ? shopStore(p[1], decodeURIComponent(p[3])) : p[2] === 'llista' ? shopList(p[1]) : p[2] === 'tendes' ? shopTendes(p[1]) : p[2] === 'nova-tenda' ? novaTendaForm(p[1]) : shopMenu(p[1]);
   else if (p[0] === 'menu') h = menuMenu();
   else if (p[0] === 'acompra' && SIMPLE[p[1]] && SIMPLE[p[1]].dia) h = menuACompra(p[1]);
   else if (PRIVADES[p[0]]) h = privada(p[0]);
