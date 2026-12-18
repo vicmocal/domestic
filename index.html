@@ -196,8 +196,8 @@ function home() {
     '<div class="grid">' +
     t('compra/poblet', '🛒', 'Compra Poblet', np ? np + ' per comprar' : '') +
     t('compra/beni', '🧺', 'Compra Beni', nb ? nb + ' per comprar' : '') +
-    t('tasques', '✅', 'Tasques', '🔒') +
-    t('converses', '💬', 'Converses', '🔒') +
+    t('tasques', '✅', 'Tasques') +
+    t('converses', '💬', 'Converses') +
     t('menu', '🍽️', 'Menú') +
     t('l/acudits', '😄', 'Acudits', all('acudits').length ? all('acudits').filter(i => i.estat !== 1).length + ' per contar' : '') +
     t('regals', '🎁', 'Regals', '🔒') +
@@ -554,8 +554,17 @@ async function unlock(n, sec) {
     if (e && e.name === 'NotAllowedError' && credsOf(n).length) alert('No s\'ha pogut obrir. Les llistes de ' + n + ' només s\'obrin amb l\'empremta de l\'aparell on es van activar.');
   }
 }
+// Tasques i Converses: una llista per persona, però sense empremta (Víc 18/12: és lent i no hi ha res privat).
+const OBERTES = ['tasques', 'converses'];
+function triaPersona(n) { LS.set('qui', n); render(); }
 function privada(sec) {
   const t = PRIVADES[sec];
+  if (OBERTES.includes(sec)) {
+    const n = PERSONES[LS.get('qui', '')] ? LS.get('qui', '') : '';
+    const tabs = '<div class="tabs">' + Object.keys(PERSONES).map(x => '<button class="' + (x === n ? 'act' : '') + '" onclick="triaPersona(\'' + x + '\')">' + x + '</button>').join('') + '</div>';
+    if (!n) return header(t, '') + '<div class="lock"><p><b>Qui eres?</b></p><div class="duo">' + Object.keys(PERSONES).map(x => '<button class="btn" onclick="triaPersona(\'' + x + '\')">' + x + '</button>').join('') + '</div></div>';
+    return simple(PERSONES[n][sec], t, '').replace('</header>', '</header>' + tabs);
+  }
   if (!ui.unlocked) {
     const last = LS.get('qui', '');
     return header(t, '') + '<div class="lock"><span>🔒</span><p><b>Qui eres?</b></p><p class="mut">Tria i posa la teua empremta.</p><div class="duo">' +
@@ -567,7 +576,7 @@ function privada(sec) {
 // ---------- Editar ----------
 function edit(id) {
   const i = items[id]; if (!i) return header('No trobat', '') + '<div class="empty">Aquest element ja no existeix.</div>';
-  if (secOf(i.llista) && ui.unlocked !== ownerOf(i.llista)) { go(secOf(i.llista)); return ''; }
+  if (secOf(i.llista) && !OBERTES.includes(secOf(i.llista)) && ui.unlocked !== ownerOf(i.llista)) { go(secOf(i.llista)); return ''; }
   const c = SIMPLE[i.llista] || {};
   const isShop = !!SHOPS[i.llista];
   const isList = i.llista === 'llistes';
