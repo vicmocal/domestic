@@ -35,6 +35,7 @@ header h1{font-size:20px;font-weight:600;margin:0;flex:1;white-space:nowrap;over
 .row .sub{font-size:13px;color:var(--mut)}
 .map{flex:none;padding:6px 4px 6px 10px;font-size:18px;text-decoration:none;line-height:1}
 .cnt{display:inline-block;min-width:22px;padding:1px 7px;border-radius:99px;background:var(--acc);color:#fff;font-size:13px;text-align:center}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:1px}
 .tile.verd .cnt{box-shadow:0 0 0 2px #fff}
 .drag{flex:none;padding:6px 4px 6px 10px;color:#c7c7cc;font-size:20px;line-height:1;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
 .row.dragging{background:#f2f2f7;border-radius:10px;box-shadow:0 2px 10px rgba(0,0,0,.12);position:relative;z-index:2}
@@ -198,8 +199,8 @@ function home() {
     '<div class="grid">' +
     t('compra/poblet', '🛒', 'Compra Poblet', bombollesTendes('poblet')) +
     t('compra/beni', '🧺', 'Compra Beni', bombollesTendes('beni')) +
-    t('tasques', '✅', 'Tasques', marcades('tasques') ? '<b class="cnt">' + marcades('tasques') + '</b>' : '') +
-    t('converses', '💬', 'Converses', marcades('converses') ? '<b class="cnt">' + marcades('converses') + '</b>' : '') +
+    t('tasques', '✅', 'Tasques', bombolles('tasques')) +
+    t('converses', '💬', 'Converses', bombolles('converses')) +
     t('menu', '🍽️', 'Menú') +
     t('l/acudits', '😄', 'Acudits', all('acudits').length ? all('acudits').filter(i => i.estat !== 1).length + ' per contar' : '') +
     t('regals', '🎁', 'Regals', '🔒') +
@@ -574,10 +575,17 @@ function novaLlista(sec) {
   const x = create('llistes', v, { dades: { lid: 'l' + uid(), grup: sec } });
   LS.set('tab-' + sec, x.dades.lid); llistesCfg(); render();
 }
-// Comptador de l'inici: total de marcades («es pot fer») de Víc, Vero i les llistes afegides.
-function marcades(sec) {
-  const ls = llistesDe(sec).map(x => x.dades.lid).concat(Object.values(PERSONES).map(x => x[sec]));
-  return ls.reduce((m, l) => m + all(l).filter(i => i.estat === 1).length, 0);
+// Cada llista de Tasques/Converses té un color: Víc, Vero i després les afegides, per ordre.
+const COLORS_PERSONA = { 'Víc': '#2f6fdf', 'Vero': '#d0459a' };
+const COLORS_LLISTA = ['#e08a1e', '#7b52c4', '#1f9e8f', '#c0392b', '#6d8b2f', '#8a6d3b'];
+function llistesColor(sec) {
+  return Object.keys(PERSONES).map(n => ({ lid: PERSONES[n][sec], nom: n, color: COLORS_PERSONA[n] }))
+    .concat(llistesDe(sec).map((x, k) => ({ lid: x.dades.lid, nom: x.text, color: COLORS_LLISTA[k % COLORS_LLISTA.length], item: x })));
+}
+// Inici: una bombolla del color de cada llista amb les seues marcades («es pot fer»).
+function bombolles(sec) {
+  return llistesColor(sec).map(x => ({ x, n: all(x.lid).filter(i => i.estat === 1).length })).filter(o => o.n)
+    .map(o => bombolla(o.n, o.x.color, o.x.nom)).join(' ');
 }
 function triaPersona(n) { LS.set('qui', n); render(); }
 function privada(sec) {
@@ -586,9 +594,12 @@ function privada(sec) {
     const n = PERSONES[LS.get('qui', '')] ? LS.get('qui', '') : '';
     if (!n) return header(t, '') + '<div class="lock"><p><b>Qui eres?</b></p><div class="duo">' + Object.keys(PERSONES).map(x => '<button class="btn" onclick="triaPersona(\'' + x + '\')">' + x + '</button>').join('') + '</div></div>';
     const extra = llistesDe(sec), sel = extra.find(x => x.dades.lid === LS.get('tab-' + sec, ''));
-    const tabs = '<div class="tabs">' + Object.keys(PERSONES).map(x => '<button class="' + (x === n && !sel ? 'act' : '') + '" onclick="LS.set(\'tab-' + sec + '\',\'\');triaPersona(\'' + x + '\')">' + x + '</button>').join('') +
-      extra.map(x => '<button class="' + (x === sel ? 'act' : '') + '" onclick="LS.set(\'tab-' + sec + '\',\'' + x.dades.lid + '\');render()">' + esc(x.text) + '</button>').join('') +
-      '<button onclick="novaLlista(\'' + sec + '\')" aria-label="Llista nova">＋</button></div>';
+    const actiu = sel ? sel.dades.lid : PERSONES[n][sec];
+    const tabs = '<div class="tabs">' + llistesColor(sec).map(x => {
+      const on = x.lid === actiu, st = on ? ' style="background:' + x.color + ';color:#fff"' : '';
+      const clk = x.item ? 'LS.set(\'tab-' + sec + '\',\'' + x.lid + '\');render()' : 'LS.set(\'tab-' + sec + '\',\'\');triaPersona(\'' + x.nom + '\')';
+      return '<button' + st + ' onclick="' + clk + '">' + (on ? '' : '<i class="dot" style="background:' + x.color + '"></i>') + esc(x.nom) + '</button>';
+    }).join('') + '<button onclick="novaLlista(\'' + sec + '\')" aria-label="Llista nova">＋</button></div>';
     let h = simple(sel ? sel.dades.lid : PERSONES[n][sec], t, '').replace('</header>', '</header>' + tabs);
     if (sel) h += '<button class="btn sec wide" onclick="go(\'edit/' + sel.id + '\')">Canviar el nom o esborrar «' + esc(sel.text) + '»</button>';
     return h;
