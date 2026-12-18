@@ -163,8 +163,8 @@ const SIMPLE = {
   // ara: la marca vol dir «es pot fer ara» (no «feta»); les fetes s'esborren.
   tasques: { t: 'Tasques', check: true, data: true, ordre: true, ara: true },
   'tasques-vero': { t: 'Tasques', check: true, data: true, ordre: true, ara: true },
-  converses: { t: 'Converses pendents', check: true, ordre: true, ara: true },
-  'converses-vero': { t: 'Converses pendents', check: true, ordre: true, ara: true },
+  converses: { t: 'Converses', check: true, ordre: true, ara: true },
+  'converses-vero': { t: 'Converses', check: true, ordre: true, ara: true },
   acudits: { t: 'Acudits', check: true },
   piscina: { t: 'Manteniment piscina', check: true, data: true, stamp: true },
   regals: { t: 'Regals', check: true, grup: 'Persona' },
@@ -189,7 +189,7 @@ function home() {
     t('compra/poblet', '🛒', 'Compra Poblet', np ? np + ' per comprar' : '') +
     t('compra/beni', '🧺', 'Compra Beni', nb ? nb + ' per comprar' : '') +
     t('tasques', '✅', 'Tasques', '🔒') +
-    t('converses', '💬', 'Converses pendents', '🔒') +
+    t('converses', '💬', 'Converses', '🔒') +
     t('menu', '🍽️', 'Menú') +
     t('l/acudits', '😄', 'Acudits', all('acudits').length ? all('acudits').filter(i => i.estat !== 1).length + ' per contar' : '') +
     t('l/piscina', '🏊', 'Manteniment piscina') +
@@ -417,7 +417,7 @@ const unb64 = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/'))
 // Cada persona té la seua llista i la seua empremta. La clau de l'empremta es guarda
 // a les dades compartides (llista _empremta), així només l'aparell on es va activar la pot obrir.
 const PERSONES = { 'Víc': { k: 'vic', regals: 'regals', tasques: 'tasques', converses: 'converses' }, 'Vero': { k: 'vero', regals: 'regals-vero', tasques: 'tasques-vero', converses: 'converses-vero' } };
-const PRIVADES = { regals: 'Regals', tasques: 'Tasques', converses: 'Converses pendents' };
+const PRIVADES = { regals: 'Regals', tasques: 'Tasques', converses: 'Converses' };
 const REGALS_LL = Object.values(PERSONES).map(x => x.regals);
 const ownerOf = ll => Object.keys(PERSONES).find(n => Object.keys(PRIVADES).some(sec => PERSONES[n][sec] === ll));
 const secOf = ll => Object.keys(PRIVADES).find(sec => Object.values(PERSONES).some(x => x[sec] === ll));
@@ -492,16 +492,30 @@ function edit(id) {
   if (!isList) h += '<label>' + (i.llista === 'acudits' ? 'Continuació' : 'Notes') + '</label><textarea id="e_notes">' + esc(i.notes) + '</textarea>';
   if (i.notes && /https?:/.test(i.notes)) h += '<div class="note">' + linkify(i.notes.match(/https?:\/\/[^\s)\]"]+/g).join('\n')) + '</div>';
   h += '<button class="btn wide" onclick="saveEdit(\'' + id + '\')">Guardar</button><button class="btn del wide" onclick="delItem(\'' + id + '\')">Esborrar</button>';
+  const alt = altreTauler(i);
+  if (alt) h += '<button class="btn sec wide" onclick="moureA(\'' + id + '\')">Moure a ' + PRIVADES[alt.sec] + '</button>';
   return h;
 }
-function saveEdit(id) {
+function saveEdit(id, stay) {
   const i = items[id]; const v = s => { const e = $(s); return e ? e.value : undefined; };
   i.text = v('#e_text').trim() || i.text;
   if (v('#e_sec') !== undefined) i.seccio = v('#e_sec').trim();
   if (v('#e_notes') !== undefined) i.notes = v('#e_notes');
   i.dades = Object.assign({}, i.dades);
   for (const k of ['qui', 'data', 'dia', 'tenda']) if (v('#e_' + k) !== undefined) i.dades[k] = v('#e_' + k);
-  ui.editing = false; save(i); history.back();
+  ui.editing = false; save(i); if (!stay) history.back();
+}
+// Tasques ⇄ Converses, dins de la llista de la mateixa persona.
+const MOURE = { tasques: 'converses', converses: 'tasques' };
+function altreTauler(i) {
+  const sec = secOf(i.llista), n = ownerOf(i.llista);
+  return MOURE[sec] && n ? { sec: MOURE[sec], ll: PERSONES[n][MOURE[sec]] } : null;
+}
+function moureA(id) {
+  saveEdit(id, true);
+  const i = items[id], alt = altreTauler(i); if (!alt) return;
+  i.llista = alt.ll; i.pos = all(alt.ll).reduce((m, x) => Math.max(m, x.pos || 0), 0) + 10;
+  save(i); history.back();
 }
 function delItem(id) {
   if (!confirm('Esborrar «' + items[id].text + '»?')) return;
