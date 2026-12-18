@@ -55,6 +55,7 @@ label{display:block;font-size:13px;color:var(--mut);margin:14px 0 6px}
 .status.err{color:var(--warn)}
 .note{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--soft);border-radius:12px;padding:14px;margin-top:8px}
 .note a,.row a{color:var(--acc)}
+.foto{display:block;width:100%;border-radius:12px;margin-top:12px}
 .tabs{display:flex;gap:6px;overflow-x:auto;margin:4px 0 8px;padding-bottom:4px}
 .tabs button{border:0;background:var(--soft);border-radius:99px;padding:6px 12px;font:inherit;font-size:14px;white-space:nowrap;color:var(--fg)}
 .tabs button.act{background:var(--fg);color:#fff}
@@ -492,7 +493,8 @@ function edit(id) {
   const secs = isShop ? SECS : [...new Set(all(i.llista).map(x => x.seccio).filter(Boolean))];
   let h = header(isList ? 'Llista' : 'Editar', '');
   if (i.llista === 'receptes' && !ui.editing) {
-    return h + '<h1 style="font-size:24px;margin:0 0 4px">' + esc(i.text) + '</h1><div class="mut">' + esc(i.seccio) + '</div>' + (i.notes ? '<div class="note">' + linkify(i.notes) + '</div>' : '<p class="mut">Sense ingredients ni passos encara.</p>') +
+    const fotos = all('_fotos').filter(f => f.dades && f.dades.r === i.id && /^data:image\/jpeg;base64,/.test(f.dades.img || ''));
+    return h + '<h1 style="font-size:24px;margin:0 0 4px">' + esc(i.text) + '</h1><div class="mut">' + esc(i.seccio) + '</div>' + fotos.map(f => '<img class="foto" alt="" src="' + f.dades.img + '">').join('') + (i.notes ? '<div class="note">' + linkify(i.notes) + '</div>' : '<p class="mut">Sense ingredients ni passos encara.</p>') +
       '<button class="btn sec wide" onclick="ui.editing=true;render()">Editar</button>';
   }
   h += '<label>' + (i.llista === 'acudits' ? 'Acudit' : 'Nom') + '</label><input id="e_text" value="' + esc(i.text) + '">';
