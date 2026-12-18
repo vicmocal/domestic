@@ -210,10 +210,10 @@ function home() {
     t('feretes', '🧸', 'Activitats feretes') + '</div>';
 }
 
-const TENDES = ['Consum', 'Mercadona', 'Lidl', 'Carrefour'];
-const LOGOS = { Consum: 'https://www.consum.es/sites/default/files/favicon-consum_0.png', Mercadona: 'https://www.mercadona.es/favicon.ico', Lidl: 'https://www.lidl.es/apple-touch-icon.png', Carrefour: 'https://www.carrefour.es/favicon.ico' };
+const TENDES = ['Consum', 'Mercadona', 'Lidl', 'Carrefour', 'Miscota', 'Javi-Beni'];
+const LOGOS = { Consum: 'https://www.consum.es/sites/default/files/favicon-consum_0.png', Mercadona: 'https://www.mercadona.es/favicon.ico', Lidl: 'https://www.lidl.es/apple-touch-icon.png', Carrefour: 'https://www.carrefour.es/favicon.ico', Miscota: 'https://www.miscota.es/favicon.ico' };
 const logo = n => LOGOS[n] ? '<img class="logo" src="' + LOGOS[n] + '" alt="" referrerpolicy="no-referrer" onerror="this.replaceWith(\'🏪\')">' : '🏪';
-const COLOR_TENDA = { Consum: '#f07d00', Mercadona: '#1d9a4c', Lidl: '#0050aa', Carrefour: '#d6001c' };
+const COLOR_TENDA = { Consum: '#f07d00', Mercadona: '#1d9a4c', Lidl: '#0050aa', Carrefour: '#d6001c', Miscota: '#7b3fa0', 'Javi-Beni': '#8d5524' };
 const bombolla = (k, col, t) => '<b class="cnt" style="background:' + col + '" title="' + esc(t) + '">' + k + '</b>';
 function bombollesTendes(s) {
   const p = all(s).filter(i => i.estat > 0);
@@ -252,10 +252,10 @@ function bySec(arr) { return [...groupBy(arr, i => i.seccio || 'Altres')].sort((
 function selOpts(list, cur, none) { return (none !== undefined ? '<option value="">' + none + '</option>' : '') + list.map(x => '<option ' + (x === cur ? 'selected' : '') + '>' + esc(x) + '</option>').join(''); }
 
 // "pa a tallades lidl" -> { nom: 'pa a tallades', tenda: 'Lidl' }
-const ALIES_TENDA = { consum: 'Consum', mercadona: 'Mercadona', merca: 'Mercadona', lidl: 'Lidl', carrefour: 'Carrefour', carre: 'Carrefour' };
+const ALIES_TENDA = { consum: 'Consum', mercadona: 'Mercadona', merca: 'Mercadona', lidl: 'Lidl', carrefour: 'Carrefour', carre: 'Carrefour', miscota: 'Miscota', 'javi-beni': 'Javi-Beni', javi: 'Javi-Beni' };
 function llegeixTenda(txt) {
   let tenda = '';
-  const nom = txt.replace(/(^|\s)(?:(?:de|del|al|a|en|d')\s*)?(consum|mercadona|merca|lidl|carrefour|carre)(?=\s|$)/gi, (m, pre, w) => { tenda = ALIES_TENDA[w.toLowerCase()]; return pre; }).replace(/\s+/g, ' ').trim();
+  const nom = txt.replace(/(^|\s)(?:(?:de|del|al|a|en|d')\s*)?(consum|mercadona|merca|lidl|carrefour|carre|miscota|javi-beni|javi)(?=\s|$)/gi, (m, pre, w) => { tenda = ALIES_TENDA[w.toLowerCase()]; return pre; }).replace(/\s+/g, ' ').trim();
   return tenda && nom ? { nom, tenda } : { nom: txt.trim(), tenda: '' };
 }
 function shopAdd(s) {
