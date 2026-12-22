@@ -319,10 +319,9 @@ function passaCompra(s) {
   const t = shopAltra(s), sel = ui.pas || {}, tria = pend(s).filter(i => sel[i.id]);
   for (const i of tria) {
     const ja = all(t).find(x => clauIng(x.text) === clauIng(i.text));
-    if (ja) { if (ja.estat !== 1) { ja.estat = 1; ja.actualitzat = Date.now(); items[ja.id] = ja; pending[ja.id] = JSON.parse(JSON.stringify(ja)); } }
+    if (ja) { if (ja.estat !== 1 || tendaOf(ja) !== tendaOf(i)) { ja.estat = 1; ja.dades = Object.assign({}, ja.dades, { tenda: tendaOf(i) }); ja.actualitzat = Date.now(); items[ja.id] = ja; pending[ja.id] = JSON.parse(JSON.stringify(ja)); } }
     else {
-      const td = tendaOf(i) === DEF_TENDA[s] ? DEF_TENDA[t] : tendaOf(i);
-      create(t, i.text, { estat: 1, seccio: i.seccio, notes: i.notes, dades: { tenda: td } });
+      create(t, i.text, { estat: 1, seccio: i.seccio, notes: i.notes, dades: { tenda: tendaOf(i) } });
     }
     i.estat = 0; i.actualitzat = Date.now(); items[i.id] = i; pending[i.id] = JSON.parse(JSON.stringify(i));
   }
