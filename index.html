@@ -19,14 +19,21 @@ html,body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 -apple-sys
 header{display:flex;align-items:center;gap:8px;min-height:44px;margin-bottom:12px}
 header h1{font-size:20px;font-weight:600;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .back,.icon{border:0;background:none;font-size:22px;padding:6px 8px;color:var(--fg);cursor:pointer;line-height:1}
-.brand{text-align:center;margin:28px 0 26px}
-.brand h1{font-size:34px;letter-spacing:-.5px;margin:0;font-weight:700}
-.brand h1 b{color:var(--acc)}
-.brand p{margin:2px 0 0;color:var(--mut)}
+.inici{margin-bottom:8px}
+.inici h1{font-size:24px;letter-spacing:-.4px;font-weight:700}
+.inici h1 b{color:var(--acc)}
+.inici h1 small{font-size:14px;font-weight:400;letter-spacing:0;color:var(--mut);margin-left:4px}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .tile{border:0;background:var(--soft);border-radius:18px;padding:18px 14px;text-align:left;font-size:16px;font-weight:600;color:var(--fg);min-height:92px;display:flex;flex-direction:column;justify-content:space-between;cursor:pointer}
 .tile span{font-size:26px}
 .tile small{font-weight:400;color:var(--mut);font-size:13px}
+.minis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.tile.mini{min-height:58px;padding:4px 8px;border-radius:14px;flex-direction:row;align-items:center;justify-content:flex-start;gap:7px;font-size:14.5px;line-height:1.2}
+.mini span{font-size:23px}
+.mini div{flex:1;min-width:0}
+.mini small{display:flex;flex-wrap:wrap;gap:2px;margin-top:3px;font-size:12px}
+.mini .cnt{min-width:16px;padding:0 3px;font-size:11px;line-height:16px}
+.mini i{font-style:normal;font-size:11px;opacity:.55}
 .big{display:flex;flex-direction:column;gap:12px}
 .big .tile{min-height:72px;flex-direction:row;align-items:center;gap:14px;justify-content:flex-start}
 .row{display:flex;align-items:center;gap:10px;padding:12px 2px;border-bottom:1px solid var(--line);cursor:pointer}
@@ -225,22 +232,23 @@ let ui = { q: '', showDone: false, grup: '', unlocked: false, cmOff: {}, cmShop:
 
 function home() {
   const n = l => all(l).filter(i => i.estat > 0).length;
-  const t = (h, ic, name, sub) => '<button class="tile" onclick="go(\'' + h + '\')"><span>' + ic + '</span><div>' + name + (sub ? '<br><small>' + sub + '</small>' : '') + '</div></button>';
+  // Botons baixets perquè càpiga tot l'inici en una pantalla; pany = secció privada.
+  const b = (clic, ic, name, sub, pany) => '<button class="tile mini" onclick="' + clic + '"><span>' + ic + '</span><div>' + name + (sub ? '<small>' + sub + '</small>' : '') + '</div>' + (pany ? '<i>🔒</i>' : '') + '</button>';
+  const t = (h, ic, name, sub, pany) => b('go(\'' + h + '\')', ic, name, sub, pany);
   const np = n('poblet'), nb = n('beni');
   const pend = l => all(l).filter(i => !i.estat).length;
-  return '<header><span style="flex:1"></span><button class="icon" onclick="go(\'config\')" aria-label="Configuració">⚙︎</button></header>' +
-    '<div class="brand"><h1>Domes<b>TIC</b></h1><p>El Poblet</p></div>' +
+  return '<header class="inici"><h1>Domes<b>TIC</b> <small>El Poblet</small></h1><button class="icon" onclick="go(\'config\')" aria-label="Configuració">⚙︎</button></header>' +
     (!cfg.url ? '<div class="note" style="margin-bottom:16px"><b>Connecta aquest aparell</b><p class="mut" style="margin:6px 0 10px">Enganxa ací l\'enllaç de connexió que t\'han passat.</p><div class="add"><input id="enllac" placeholder="https://vicmocal.github.io/domestic/#connecta…" autocomplete="off"><button class="btn" onclick="enganxaEnllac()">Connectar</button></div></div>' : '') +
-    '<div class="grid">' +
+    '<div class="grid minis">' +
     t('compra/poblet', '🛒', 'Compra Poblet', bombollesTendes('poblet')) +
     t('compra/beni', '🧺', 'Compra Beni', bombollesTendes('beni')) +
     t('tasques', '✅', 'Tasques', bombolles('tasques')) +
     t('converses', '💬', 'Converses', bombolles('converses')) +
     t('menu', '🍽️', 'Menú') +
     t('l/acudits', '😄', 'Acudits', all('acudits').length ? all('acudits').filter(i => i.estat !== 1).length + ' per contar' : '') +
-    t('regals', '🎁', 'Regals', '🔒') +
-    t('privat', '🩺', 'Metges i escola', '🔒') +
-    fpLlista().map(f => '<button class="tile" onclick="fpEntra(\'' + f.clau + '\')"><span>' + esc(f.ic || '📄') + '</span><div>' + esc(f.nom) + '<br><small>🔒</small></div></button>').join('') +
+    t('regals', '🎁', 'Regals', '', true) +
+    t('privat', '🩺', 'Metges i escola', '', true) +
+    fpLlista().map(f => b('fpEntra(\'' + f.clau + '\')', esc(f.ic || '📄'), esc(f.nom), '', true)).join('') +
     Object.keys(FITXES).map(k => t('f/' + k, FITXES[k].ic, FITXES[k].t, fitxesAvis(k))).join('') +
     t('espais', '📍', 'Espais') +
     t('llistes', '🧳', 'Viatges') +
