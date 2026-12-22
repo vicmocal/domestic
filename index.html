@@ -87,6 +87,14 @@ label{display:block;font-size:13px;color:var(--mut);margin:14px 0 6px}
 .chips{display:flex;gap:4px;flex-wrap:wrap}
 .chips button{border:1px solid var(--line);background:var(--bg);border-radius:99px;padding:6px 9px;font:inherit;font-size:13px;color:var(--fg);cursor:pointer}
 .chips button.act{background:var(--acc);border-color:var(--acc);color:#fff}
+.cbt{text-align:center;margin:8px 0 14px}.cbt b{font-size:36px;letter-spacing:-.5px;line-height:1.2}
+.cbt p,.cbk p{margin:0}
+.cbk div{flex:1;background:var(--soft);border-radius:14px;padding:12px 14px}.cbk b{font-size:20px}
+.cbg svg{display:block;width:100%;touch-action:pan-y}.cbg text{font-size:10px;fill:var(--mut)}.cbg p{margin:4px 0}
+.cbd{border-bottom:1px solid var(--line)}
+.cbd summary{display:flex;align-items:center;cursor:pointer;list-style:none}.cbd summary::-webkit-details-marker{display:none}
+.cbd summary .cbl{flex:1}.cbd summary::after{content:'›';color:var(--mut);font-size:20px;margin-left:10px}.cbd[open] summary::after{transform:rotate(90deg)}
+.cbl{padding:10px 0}.cbl>div{display:flex;justify-content:space-between;gap:10px}.cbl b{white-space:nowrap}.cbl .sub{font-size:13px;color:var(--mut)}
 </style>
 </head>
 <body>
@@ -1003,6 +1011,109 @@ function privat() {
     '<label>Adreça del teu script privat</label><input id="pv_u" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec" value="' + esc(pv.url) + '" oninput="pv.url=this.value">' +
     '<label>Clau privada</label><input id="pv_k" autocomplete="off" value="' + esc(pv.key) + '" oninput="pv.key=this.value">' + msg +
     '<button class="btn wide" onclick="pvActiva()"' + dis + '>' + (pv.treballant ? 'Activant…' : 'Activar amb la meua empremta') + '</button>';
+}
+
+// ---------- CB (privat de Víc) ----------
+// Només pinta: rep el full ja llegit pel script privat, { files: [[...]] }, i no en guarda res.
+// Els noms, els grups i els imports ixen de les capçaleres del full, mai d'aquest codi: la fila
+// d'«Invertit» marca on acaben (damunt té els noms, i damunt d'eixa els grups) i cada fila amb
+// data és una anotació. Una columna «Div.» és dels dividends de la columna anterior.
+const cbNum = v => {
+  if (typeof v === 'number') return isFinite(v) ? v : null;
+  const t = String(v == null ? '' : v).replace(/[€\s]/g, '').replace(/−/g, '-');
+  return /^-?[\d.]+(,\d+)?$/.test(t) ? +t.replace(/\./g, '').replace(',', '.') : null;
+};
+const cbData = v => {
+  const t = String(v == null ? '' : v); let m = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/), d = null;
+  if (m) d = new Date(+m[3] < 100 ? 2000 + +m[3] : +m[3], m[2] - 1, +m[1], 12);
+  else if ((m = t.match(/^(\d{4})-(\d\d)-(\d\d)$/))) d = new Date(+m[1], m[2] - 1, +m[3], 12);
+  else if (/^\d{4}-\d\d-\d\dT/.test(t)) d = new Date(t);
+  return d && !isNaN(d) ? d.getTime() : null;
+};
+const cbEur = n => Math.round(n).toLocaleString('ca-ES', { useGrouping: 'always' }).replace('-', '−') + ' €';
+const cbMes = n => (Math.round(n) > 0 ? '+' : '') + cbEur(n);
+const cbPct = n => (n > 0 ? '+' : '') + (n * 100).toLocaleString('ca-ES', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).replace('-', '−') + ' %';
+const cbDia = t => new Date(t).toLocaleDateString('ca-ES', { day: 'numeric', month: 'numeric', year: '2-digit' });
+function cbLlig(files) {
+  const txt = v => String(v == null ? '' : v).trim(), iInv = files.findIndex(f => normT(txt(f[0])) === 'invertit');
+  if (iInv < 2) return null;
+  const noms = files[iInv - 1], caps = files[iInv - 2], inv = files[iInv];
+  const files2 = files.map(f => ({ t: cbData(f[0]), f })).filter(x => x.t).sort((a, b) => a.t - b.t);
+  if (!files2.length) return null;
+  const col = c => {
+    const amb = files2.filter(x => cbNum(x.f[c]) !== null), u = amb[amb.length - 1];
+    return { c, valor: u ? cbNum(u.f[c]) : null, t: u ? u.t : 0, invertit: cbNum(inv[c]), div: 0 };
+  };
+  const grups = []; let g = null, ant = null;
+  for (let c = 2; c < noms.length; c++) {
+    const nom = txt(noms[c]), cap = txt(caps[c]);
+    if (cap) grups.push(g = { nom: cap, suma: null, fills: [] });
+    if (!nom || !g) continue;
+    if (/^div/.test(normT(nom))) { if (ant) ant.div = files2.reduce((s, x) => s + (cbNum(x.f[c]) || 0), 0); continue; }
+    const x = Object.assign(col(c), { nom });
+    if (normT(nom) === 'suma') { g.suma = x; ant = null; } else { g.fills.push(x); ant = x; }
+  }
+  const suma = (l, k) => l.reduce((s, x) => s + (x[k] || 0), 0);
+  const gs = grups.map(g => {
+    const s = g.suma, invs = g.fills.filter(x => x.invertit !== null);
+    return { nom: g.nom, fills: g.fills, valor: s && s.valor !== null ? s.valor : suma(g.fills, 'valor'), t: Math.max(s ? s.t : 0, ...g.fills.map(x => x.t)),
+      invertit: s && s.invertit !== null ? s.invertit : invs.length ? suma(invs, 'invertit') : null, div: suma(g.fills, 'div') };
+  }).filter(g => g.t);
+  // Suma d'una anotació, per a comparar-la amb el total escrit. Si falta algun grup, no es pot comparar.
+  const sumaDe = f => {
+    let s = 0;
+    for (const g of grups) {
+      const v = g.suma && cbNum(f[g.suma.c]) !== null ? [cbNum(f[g.suma.c])] : g.fills.map(x => cbNum(f[x.c]));
+      if (v.includes(null)) return null;
+      s += v.reduce((a, b) => a + b, 0);
+    }
+    return s;
+  };
+  const punts = files2.map(x => ({ t: x.t, total: cbNum(x.f[1]), suma: sumaDe(x.f) })).filter(p => p.total !== null);
+  return { grups: gs, punts, des: files2[0].t };
+}
+function cbGrafic(ps) {
+  const W = 340, H = 150, x0 = 46, x1 = W - 6, y0 = 10, y1 = H - 22, vs = ps.map(p => p.total);
+  const mn = Math.min(...vs), mx = Math.max(...vs), brut = (mx - mn || Math.abs(mx) || 1) / 3, e = Math.pow(10, Math.floor(Math.log10(brut)));
+  const pas = [1, 2, 5, 10].map(k => k * e).find(k => k >= brut), a = Math.floor(mn / pas) * pas, b = Math.max(a + pas, Math.ceil(mx / pas) * pas);
+  const T0 = ps[0].t, T1 = ps[ps.length - 1].t, X = t => x0 + (x1 - x0) * (t - T0) / (T1 - T0), Y = v => y1 - (y1 - y0) * (v - a) / (b - a);
+  let reixa = ''; for (let v = a; v <= b + pas / 2; v += pas) reixa += '<line x1="' + x0 + '" x2="' + x1 + '" y1="' + Y(v) + '" y2="' + Y(v) + '" stroke="var(--line)"/><text x="' + (x0 - 6) + '" y="' + (Y(v) + 3) + '" text-anchor="end">' + cbEur(v).slice(0, -2) + '</text>';
+  const pts = ps.map(p => ({ x: +X(p.t).toFixed(1), y: +Y(p.total).toFixed(1), d: cbDia(p.t), v: cbEur(p.total) })), u = pts[pts.length - 1];
+  return '<div class="cbg"><p class="mut" id="cb_ll">Toca la línia per vore cada anotació</p><svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Evolució del total" data-p="' + esc(JSON.stringify(pts)) + '" onpointerdown="cbMou(event,this)" onpointermove="cbMou(event,this)">' +
+    reixa + '<text x="' + x0 + '" y="' + (H - 5) + '">' + pts[0].d + '</text><text x="' + x1 + '" y="' + (H - 5) + '" text-anchor="end">' + u.d + '</text>' +
+    '<polyline points="' + pts.map(p => p.x + ',' + p.y).join(' ') + '" fill="none" stroke="var(--acc)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>' +
+    '<line class="cbx" y1="' + y0 + '" y2="' + y1 + '" x1="' + u.x + '" x2="' + u.x + '" stroke="var(--mut)" visibility="hidden"/><circle cx="' + u.x + '" cy="' + u.y + '" r="4.5" fill="var(--acc)" stroke="var(--bg)" stroke-width="2"/></svg></div>';
+}
+function cbMou(ev, svg) {
+  const r = svg.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width * svg.viewBox.baseVal.width;
+  const p = JSON.parse(svg.dataset.p).reduce((a, b) => Math.abs(b.x - x) < Math.abs(a.x - x) ? b : a), l = svg.querySelector('.cbx'), c = svg.querySelector('circle');
+  l.setAttribute('x1', p.x); l.setAttribute('x2', p.x); l.setAttribute('visibility', 'visible'); c.setAttribute('cx', p.x); c.setAttribute('cy', p.y);
+  $('#cb_ll').textContent = p.d + ': ' + p.v;
+}
+// Recorda els plegats oberts mentre la secció està oberta (fp.ui), per si la pantalla es repinta.
+const cbObri = k => '<details class="cbd" data-k="' + esc(k) + '"' + ((fp.ui.cb || {})[k] ? ' open' : '') + ' ontoggle="fp.ui.cb=Object.assign({},fp.ui.cb,{[this.dataset.k]:this.open})">';
+function cbVista(d) {
+  const o = cbLlig(d && d.files || []);
+  if (!o || !o.punts.length) return '<div class="empty">No s\'han trobat les dades en el full.</div>';
+  const n = o.punts.length, u = o.punts[n - 1], p = o.punts[n - 2], amb = o.grups.filter(g => g.invertit !== null);
+  const inv = amb.reduce((s, g) => s + g.invertit, 0), guany = amb.reduce((s, g) => s + g.valor, 0) - inv, div = amb.reduce((s, g) => s + g.div, 0);
+  const vell = t => t && t < u.t ? ' · del ' + cbDia(t) : '';
+  const linia = x => '<div class="cbl"><div><span>' + esc(x.nom) + '</span><b>' + cbEur(x.valor) + '</b></div>' + sub(x) + '</div>';
+  const sub = x => '<div class="sub">' + (x.invertit ? '<span>Invertit ' + cbEur(x.invertit) + vell(x.t) + '</span><span>' + cbMes(x.valor - x.invertit) + ' (' + cbPct((x.valor - x.invertit) / x.invertit) + ')</span>' : '<span>' + vell(x.t).slice(3) + '</span>') + '</div>' +
+    (x.div ? '<div class="sub"><span>Dividends cobrats</span><span>' + cbMes(x.div) + '</span></div>' : '');
+  const grup = g => {
+    const cap = '<div class="cbl"><div><span>' + esc(g.nom) + '</span><b>' + cbEur(g.valor) + '</b></div>' + sub(g) + '</div>', fs = g.fills.filter(x => x.t);
+    return fs.length > 1 ? cbObri(g.nom) + '<summary>' + cap + '</summary><div class="pvd">' + fs.map(linia).join('') + '</div></details>' : '<div class="cbd">' + cap + '</div>';
+  };
+  const mal = o.punts.slice(-3).filter(x => x.suma !== null && Math.abs(x.total - x.suma) > 20);
+  return '<div class="cbt"><p class="mut">Total el ' + cbDia(u.t) + '</p><b>' + cbEur(u.total) + '</b>' + (p ? '<p class="mut">' + cbMes(u.total - p.total) + ' des del ' + cbDia(p.t) + '</p>' : '') + '</div>' +
+    (inv ? '<div class="duo cbk"><div><p class="mut">Guany</p><b>' + cbMes(guany) + '</b><p class="mut">' + cbPct(guany / inv) + '</p></div><div><p class="mut">Amb dividends</p><b>' + cbMes(guany + div) + '</b><p class="mut">' + cbPct((guany + div) / inv) + '</p></div></div>' : '') +
+    mal.map(x => '<p class="note">⚠️ El total escrit el ' + cbDia(x.t) + ' no quadra: és ' + cbEur(Math.abs(x.total - x.suma)) + (x.total < x.suma ? ' menys' : ' més') + ' que la suma de les parts.</p>').join('') +
+    (n > 1 ? '<h2>Evolució del total</h2>' + cbGrafic(o.punts) + '<p class="mut">Inclou els diners que entren o ixen del compte, no sols el guany.</p>' : '') +
+    '<h2>Repartiment</h2>' + o.grups.map(grup).join('') +
+    '<p class="mut">El guany és el valor d\'ara menys l\'invertit del que encara es té. Els dividends compten des del ' + cbDia(o.des) + '.</p>' +
+    cbObri('*') + '<summary><div class="cbl"><div><span>Totes les anotacions</span><b>' + n + '</b></div></div></summary>' +
+    o.punts.map((x, i) => '<div class="cbl"><div><span>' + cbDia(x.t) + '</span><b>' + cbEur(x.total) + '</b></div>' + (i ? '<div class="sub"><span></span><span>' + cbMes(x.total - o.punts[i - 1].total) + '</span></div>' : '') + '</div>').reverse().join('') + '</details>';
 }
 
 // ---------- Fulls privats (només en l'aparell de qui els té al seu script) ----------
