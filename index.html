@@ -216,6 +216,7 @@ function home() {
     t('l/acudits', '😄', 'Acudits', all('acudits').length ? all('acudits').filter(i => i.estat !== 1).length + ' per contar' : '') +
     t('regals', '🎁', 'Regals', '🔒') +
     t('privat', '🩺', 'Metges i escola', '🔒') +
+    Object.keys(FITXES).map(k => t('f/' + k, FITXES[k].ic, FITXES[k].t, fitxesAvis(k))).join('') +
     t('espais', '📍', 'Espais') +
     t('llistes', '🧳', 'Viatges') +
     t('l/piscina', '🏊', 'Piscina') +
@@ -1002,10 +1003,114 @@ function privat() {
     '<button class="btn wide" onclick="pvActiva()"' + dis + '>' + (pv.treballant ? 'Activant…' : 'Activar amb la meua empremta') + '</button>';
 }
 
+// ---------- Fitxes (Vehicles) ----------
+// Una fitxa és un item de la llista k; els seus elements són items de la llista k + '-el', amb
+// dades.fitxa = id de la fitxa i seccio = un dels apartats de FX_SECS (o de FITXES[k].secs). Obert, sense empremta.
+// Les dades (matrícules, pòlisses…) són només al full compartit, mai en aquest codi.
+const FITXES = { vehicles: { t: 'Vehicles', ic: '🚗', un: 'vehicle', exemple: 'ITV, assegurança…' } };
+const FX_SECS = ['Venciments', 'Tasques', 'Dades', 'Documents', 'Historial'];
+const FX_CADA = [['', 'No es repetix'], ['1', 'Cada mes'], ['3', 'Cada 3 mesos'], ['6', 'Cada 6 mesos'], ['12', 'Cada any'], ['24', 'Cada 2 anys'], ['48', 'Cada 4 anys']];
+const FX_AVIS = 30; // dies abans d'un venciment en què ja avisa
+const fitxesDe = l => Object.keys(FITXES).find(k => l === k || l === k + '-el');
+const fxEls = (k, id) => all(k + '-el').filter(e => (e.dades || {}).fitxa === id);
+const fxAvui = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12); };
+const fxDies = data => Math.round((new Date(data + 'T12:00') - fxAvui()) / 864e5);
+const fxISO = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const fxData = data => new Date(data + 'T12:00').toLocaleDateString('ca', { day: 'numeric', month: 'short', year: 'numeric' });
+const fxColor = n => n < 0 ? '#c0392b' : n <= FX_AVIS ? '#e0761e' : '#2f7d5b';
+function fxQuan(n) { return n < -1 ? 'vençut fa ' + -n + ' dies' : n === -1 ? 'va vèncer ahir' : n === 0 ? 'hui' : n === 1 ? 'demà' : n < 60 ? 'en ' + n + ' dies' : 'en ' + Math.round(n / 30.4) + ' mesos'; }
+// Suma mesos sense passar-se de mes: 31 de gener + 1 mes = 28 (o 29) de febrer.
+function fxMes(data, mesos) {
+  const [a, m, d] = data.split('-').map(Number), ultim = new Date(a, m - 1 + mesos + 1, 0, 12);
+  ultim.setDate(Math.min(d, ultim.getDate())); return fxISO(ultim);
+}
+const fxVenc = (k, id) => all(k + '-el').filter(e => e.seccio === 'Venciments' && e.dades.data && items[e.dades.fitxa] && !items[e.dades.fitxa].esborrat && (!id || e.dades.fitxa === id)).sort((a, b) => a.dades.data.localeCompare(b.dades.data));
+function fitxesAvis(k) { // bombolles a l'inici: vençuts (roig) i pròxims 30 dies (taronja)
+  const d = fxVenc(k).map(e => fxDies(e.dades.data)), v = d.filter(n => n < 0).length, p = d.filter(n => n >= 0 && n <= FX_AVIS).length;
+  return [v ? bombolla(v, fxColor(-1), 'Vençuts') : '', p ? bombolla(p, fxColor(0), 'Vencen prompte') : ''].filter(Boolean).join(' ');
+}
+function fxFilaVenc(e, ambFitxa) {
+  const n = fxDies(e.dades.data);
+  return '<div class="row" onclick="go(\'edit/' + e.id + '\')"><div class="t"><div>' + esc((ambFitxa ? items[e.dades.fitxa].text + ' · ' : '') + e.text) + '</div><div class="sub"><i class="dot" style="background:' + fxColor(n) + '"></i>' + fxData(e.dades.data) + ' · ' + fxQuan(n) + '</div></div>' +
+    '<button class="btn sec" style="padding:8px 12px;font-size:14px" onclick="event.stopPropagation();fxFet(\'' + e.id + '\')">Fet</button></div>';
+}
+function fitxes(k) {
+  const F = FITXES[k], ls = all(k), v = fxVenc(k).filter(e => fxDies(e.dades.data) <= 90);
+  return header(F.t, '') + '<div class="grid">' + ls.map(x => {
+    const p = fxVenc(k, x.id)[0];
+    return '<button class="tile" onclick="go(\'fitxa/' + x.id + '\')"><span>' + esc((x.dades || {}).icona || F.ic) + '</span><div>' + esc(x.text) + (p ? '<br><small><i class="dot" style="background:' + fxColor(fxDies(p.dades.data)) + '"></i>' + esc(p.text) + ' ' + fxQuan(fxDies(p.dades.data)) + '</small>' : '') + '</div></button>';
+  }).join('') + '</div>' + (ls.length ? '' : '<div class="empty">Encara no hi ha cap ' + F.un + '.</div>') +
+    (v.length ? '<h2>Pròxims venciments</h2>' + v.map(e => fxFilaVenc(e, true)).join('') : '') +
+    '<div class="add" style="margin-top:20px"><input id="nou" placeholder="Afegir un ' + F.un + '…" onkeydown="if(event.key===\'Enter\')fxNova(\'' + k + '\')"><button class="btn" onclick="fxNova(\'' + k + '\')">+</button></div>';
+}
+function fxNova(k) { const v = $('#nou').value.trim(); if (v) go('fitxa/' + create(k, v).id); }
+function fitxa(id) {
+  const x = items[id], k = x && !x.esborrat && FITXES[x.llista] ? x.llista : '';
+  if (!k) return header('No trobat', '') + '<div class="empty">Aquesta fitxa ja no existeix.</div>';
+  const els = fxEls(k, id);
+  let h = header(((x.dades || {}).icona || FITXES[k].ic) + ' ' + x.text, 'f/' + k);
+  if ((x.dades || {}).lloc) h += '<p style="margin:0 0 8px"><a style="color:var(--acc)" href="' + esc(mapsUrl(x)) + '" target="_blank" rel="noopener">📍 ' + esc(x.dades.lloc) + '</a></p>';
+  if (x.notes) h += '<div class="note">' + linkify(x.notes) + '</div>';
+  for (const s of FITXES[k].secs || FX_SECS) {
+    const a = s === 'Venciments' ? fxVenc(k, id).concat(els.filter(e => e.seccio === s && !e.dades.data)) : els.filter(e => e.seccio === s);
+    if (s === 'Historial') a.sort((p, q) => (q.dades.data || '').localeCompare(p.dades.data || ''));
+    if (s === 'Tasques') a.sort((p, q) => p.estat - q.estat);
+    h += '<h2 style="display:flex;align-items:center"><span style="flex:1">' + s + '</span><button class="icon" style="color:var(--acc)" aria-label="Afegir a ' + s + '" onclick="fxAfig(\'' + id + '\',\'' + s + '\')">＋</button></h2>';
+    h += a.map(e => s === 'Venciments' && e.dades.data ? fxFilaVenc(e) : fxFila(e, s)).join('') || '<p class="mut" style="margin:4px 0">Res encara.</p>';
+  }
+  return h + '<button class="btn sec wide" onclick="go(\'edit/' + id + '\')">Editar la fitxa</button>';
+}
+function fxFila(e, s) {
+  const d = e.dades, url = /^https:\/\//.test(d.url || '') ? d.url : '';
+  const tel = (d.tel || '').replace(/[^\d+]/g, '');
+  const sub = [d.tel || '', d.data ? fxData(d.data) : s === 'Venciments' ? 'Sense data' : '', e.notes.replace(/\s+/g, ' ').slice(0, 90)].filter(Boolean).join(' · ');
+  return '<div class="row ' + (s === 'Tasques' && e.estat === 1 ? 'on done' : '') + '" onclick="go(\'edit/' + e.id + '\')">' +
+    (s === 'Tasques' ? '<div class="chk" onclick="event.stopPropagation();toggleDone(\'' + e.id + '\')">' + (e.estat === 1 ? '✓' : '') + '</div>' : '') +
+    '<div class="t"><div>' + esc(e.text) + (d.valor ? ': <b>' + esc(d.valor) + '</b>' : '') + '</div>' + (sub ? '<div class="sub">' + esc(sub) + '</div>' : '') + '</div>' +
+    (url ? '<a class="map" href="' + esc(url) + '" target="_blank" rel="noopener" onclick="event.stopPropagation()" aria-label="Obrir el document">📄</a>' : '') +
+    (tel ? '<a class="map" href="tel:' + tel + '" onclick="event.stopPropagation()" aria-label="Telefonar">📞</a>' : '') + '</div>';
+}
+function fxAfig(id, s) {
+  const x = items[id], v = (prompt(s === 'Venciments' ? 'Què venç? (' + FITXES[x.llista].exemple + ')' : 'Afegir a ' + s + ':') || '').trim(); if (!v) return;
+  const dades = { fitxa: id }; if (s === 'Historial') dades.data = fxISO(fxAvui());
+  const e = create(x.llista + '-el', v, { seccio: s, dades });
+  if (s !== 'Tasques') go('edit/' + e.id);
+}
+// «Fet»: ho apunta a l'historial i passa a la data següent, o lleva el venciment si no es repetix.
+function fxFet(id) {
+  const e = items[id], cada = Number(e.dades.cada) || 0; let nova = '';
+  if (cada) { let n = 1; do nova = fxMes(e.dades.data, cada * n++); while (fxDies(nova) <= 0); }
+  if (!confirm('«' + e.text + '» fet? S\'apuntarà a l\'historial' + (nova ? ' i el pròxim serà el ' + fxData(nova) + '.' : ' i es llevarà dels venciments.'))) return;
+  create(e.llista, e.text, { seccio: 'Historial', notes: 'Vencia el ' + fxData(e.dades.data), dades: { fitxa: e.dades.fitxa, data: fxISO(fxAvui()) } });
+  if (nova) e.dades = Object.assign({}, e.dades, { data: nova }); else e.esborrat = 1;
+  save(e);
+}
+function fitxaEdit(i) {
+  const d = i.dades || {}, cap = !!FITXES[i.llista], camp = (k, t, extra) => '<label>' + t + '</label><input id="e_' + k + '" value="' + esc(d[k] || '') + '" ' + (extra || '') + '>';
+  let h = header(cap ? 'Fitxa' : i.seccio, '') + '<label>Nom</label><input id="e_text" value="' + esc(i.text) + '">';
+  if (cap) h += camp('icona', 'Icona (un emoji)', 'maxlength="8"') + camp('lloc', 'Adreça (per a Google Maps)');
+  else {
+    if (i.seccio === 'Dades') h += camp('valor', 'Valor');
+    if (i.seccio === 'Contactes') h += camp('tel', 'Telèfon', 'type="tel"');
+    if (!['Dades', 'Contactes'].includes(i.seccio)) h += camp('data', 'Data', 'type="date"');
+    if (i.seccio === 'Venciments') h += '<label>Es repetix</label><select id="e_cada">' + FX_CADA.map(([v, t]) => '<option value="' + v + '"' + (String(d.cada || '') === v ? ' selected' : '') + '>' + t + '</option>').join('') + '</select>';
+    h += camp('url', 'Enllaç al document (Drive)', 'type="url" placeholder="https://drive.google.com/…"');
+  }
+  return h + '<label>Notes</label><textarea id="e_notes">' + esc(i.notes) + '</textarea>' + (/https?:/.test(i.notes) ? '<div class="note">' + linkify(i.notes) + '</div>' : '') +
+    '<button class="btn wide" onclick="saveEdit(\'' + i.id + '\')">Guardar</button><button class="btn del wide" onclick="' + (cap ? 'fxEsborra' : 'delItem') + '(\'' + i.id + '\')">Esborrar</button>';
+}
+function fxEsborra(id) {
+  const x = items[id], els = fxEls(x.llista, id);
+  if (!confirm('Esborrar «' + x.text + '»' + (els.length ? ' i els seus ' + els.length + ' elements' : '') + '?')) return;
+  els.forEach(e => { e.esborrat = 1; mark(e); });
+  x.esborrat = 1; save(x); go('f/' + x.llista);
+}
+
 // ---------- Editar ----------
 function edit(id) {
   const i = items[id]; if (!i) return header('No trobat', '') + '<div class="empty">Aquest element ja no existeix.</div>';
   if (secOf(i.llista) && !OBERTES.includes(secOf(i.llista)) && ui.unlocked !== ownerOf(i.llista)) { go(secOf(i.llista)); return ''; }
+  if (fitxesDe(i.llista)) return fitxaEdit(i);
   const c = SIMPLE[i.llista] || {};
   const isShop = !!SHOPS[i.llista];
   const isList = i.llista === 'llistes';
@@ -1039,7 +1144,7 @@ function saveEdit(id, stay) {
   if (v('#e_sec') !== undefined) i.seccio = v('#e_sec').trim();
   if (v('#e_notes') !== undefined) i.notes = v('#e_notes');
   i.dades = Object.assign({}, i.dades);
-  for (const k of ['qui', 'data', 'dia', 'tenda', 'lloc']) if (v('#e_' + k) !== undefined) i.dades[k] = v('#e_' + k);
+  for (const k of ['qui', 'data', 'dia', 'tenda', 'lloc', 'icona', 'valor', 'cada', 'url', 'tel']) if (v('#e_' + k) !== undefined) i.dades[k] = v('#e_' + k);
   if (v('#e_ing') !== undefined) i.dades.ing = partIngs(v('#e_ing'));
   ui.editing = false; save(i); if (!stay) history.back();
 }
@@ -1135,6 +1240,8 @@ function render(keepFocus) {
   else if (p[0] === 'l' && SIMPLE[p[1]]) h = simple(p[1], SIMPLE[p[1]].t, esMenu(p[1]) ? 'menu' : '');
   else if (p[0] === 'llistes') h = lists();
   else if (p[0] === 'espais') h = espais();
+  else if (p[0] === 'f' && FITXES[p[1]]) h = fitxes(p[1]);
+  else if (p[0] === 'fitxa') h = fitxa(p[1]);
   else if (p[0] === 'privat') h = privat();
   else if (p[0] === 'feretes') h = simple('l1', 'Activitats feretes', '');
   else if (p[0] === 'e') { const e = ESPAIS.find(x => x[0] === p[1]), x = espaisNous().find(x => x.dades.lid === p[1]); h = e ? simple(e[0], e[1], 'espais') : x ? simple(x.dades.lid, nice(x.text), 'espais').replace('<h1>', '<h1 onclick="go(\'edit/' + x.id + '\')">') : home(); }
