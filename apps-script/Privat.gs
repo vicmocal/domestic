@@ -1,11 +1,15 @@
 /**
  * DomesTIC, secció «Metges i escola»: llegeix carpetes del Drive de qui l'instal·la.
- * Cada persona en té un de propi, al seu compte de Google i amb la seua clau. No escriu
- * mai res al Drive ni al full compartit de l'app: només torna noms i enllaços de documents.
+ * Cada persona en té un de propi, al seu compte de Google i amb la seua clau. Torna noms i
+ * enllaços de documents, i guarda les fotos noves que s'hi envien des de l'app, només dins de
+ * les carpetes de GRUPS. No canvia ni esborra cap document, i no toca el full compartit.
  *
  * Instal·lació (cada persona, al seu compte): script.google.com > Projecte nou, enganxa
  * aquest codi, omple GRUPS, executa "configurar" i publica com a aplicació web
  * (Executa com: Jo; Qui hi té accés: Qualsevol).
+ *
+ * Perquè l'app llija el text de les fotos: Serveis (+) > Drive API > Afig. Sense això també
+ * guarda les fotos, però la fitxa s'ha d'omplir a mà.
  *
  * IMPORTANT: el repositori és públic. No hi puges mai GRUPS omplit.
  *
@@ -36,6 +40,7 @@ function configurar() {
     var n = g.carpetes.reduce(function (s, c) { return s + c.fitxers.length; }, 0);
     Logger.log(g.nom + ': ' + n + ' documents, ' + amb + ' amb descripció' + (g.errors ? ', ' + g.errors + ' carpetes o documents que no s\'han pogut obrir' : ''));
   });
+  Logger.log(lector_() ? 'Lector de fotos: activat' : 'Lector de fotos: NO activat. Prem el + de Serveis, tria Drive API i prem Afig.');
   Logger.log('Clau privada: ' + clau);
 }
 
@@ -69,7 +74,7 @@ function fitxer_(f, desc) {
 function carpeta_(c, cami, opcions, eixida, desc) {
   var d = { nom: cami, url: c.getUrl(), fitxers: [] };
   eixida.push(d);
-  if (opcions.enllac) return;
+  if (opcions.enllac) { d.enllac = true; return; }
   var fs = c.getFiles();
   while (fs.hasNext()) d.fitxers.push(fitxer_(fs.next(), desc));
   d.fitxers.sort(function (a, b) { return b.data - a.data; });
@@ -96,6 +101,60 @@ function llista_() {
   });
 }
 
+function lector_() { return typeof Drive !== 'undefined' && !!Drive.Files; }
+
+// Torna la carpeta només si és una de les de GRUPS o està dins d'una d'elles.
+function permesa_(id) {
+  var dins = {}, sola = {};
+  GRUPS.forEach(function (g) {
+    (g.carpetes || []).forEach(function (x) {
+      var o = typeof x === 'string' ? { c: x } : x;
+      if (!o.enllac) (o.solta ? sola : dins)[id_(o.c)] = true;
+    });
+  });
+  var c = DriveApp.getFolderById(id_(id)), nivell = [c];
+  if (sola[c.getId()]) return c;
+  for (var n = 0; n < 10 && nivell.length; n++) {
+    var amunt = [];
+    for (var i = 0; i < nivell.length; i++) {
+      if (dins[nivell[i].getId()]) return c;
+      var ps = nivell[i].getParents();
+      while (ps.hasNext()) amunt.push(ps.next());
+    }
+    nivell = amunt;
+  }
+  return null;
+}
+
+function blob_(cos, nom) {
+  if (!/^(image\/[\w.+-]+|application\/pdf)$/.test(cos.tipus || '')) throw new Error('tipus');
+  return Utilities.newBlob(Utilities.base64Decode(cos.dades), cos.tipus, nom);
+}
+
+function net_(t, max) { return String(t || '').replace(/[\\\/\s]+/g, ' ').trim().slice(0, max); }
+
+// Llig el text d'una foto amb el lector de Google Drive. El document de treball s'esborra.
+function llig_(cos) {
+  if (!lector_()) return { ok: false, error: 'lector' };
+  var doc = Drive.Files.create({ name: 'DomesTIC lectura temporal', mimeType: 'application/vnd.google-apps.document' }, blob_(cos, 'foto'), { ocrLanguage: 'ca' });
+  try { return { ok: true, text: DocumentApp.openById(doc.id).getBody().getText().slice(0, 20000) }; }
+  finally { Drive.Files.remove(doc.id); }
+}
+
+// Guarda la foto original. Si ja hi és (mateix nom i mida, per un reintent), no la repetix.
+function guarda_(cos) {
+  var c = permesa_(cos.carpeta), nom = net_(cos.nom, 180), nova = net_(cos.nova, 80), f = null;
+  if (!c || !nom) return { ok: false, error: 'carpeta' };
+  var b = blob_(cos, nom);
+  if (nova) { var fs = c.getFoldersByName(nova); c = fs.hasNext() ? fs.next() : c.createFolder(nova); }
+  var iguals = c.getFilesByName(nom), mida = b.getBytes().length;
+  while (!f && iguals.hasNext()) { var x = iguals.next(); if (x.getSize() === mida) f = x; }
+  if (!f) f = c.createFile(b);
+  var desc = String(cos.desc || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  if (desc) f.setDescription(desc);
+  return { ok: true, fitxer: fitxer_(f, {}) };
+}
+
 function resposta_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
@@ -107,5 +166,9 @@ function doPost(e) {
   try { cos = JSON.parse(e.postData.contents); } catch (err) { return resposta_({ ok: false, error: 'json' }); }
   var clau = PropertiesService.getScriptProperties().getProperty('CLAU');
   if (!clau || !cos || cos.key !== clau) return resposta_({ ok: false, error: 'clau' });
-  return resposta_({ ok: true, grups: llista_() });
+  try {
+    if (cos.accio === 'llig') return resposta_(llig_(cos));
+    if (cos.accio === 'guarda') return resposta_(guarda_(cos));
+  } catch (err) { return resposta_({ ok: false, error: String(err && err.message || err).slice(0, 200) }); }
+  return resposta_({ ok: true, grups: llista_(), desa: true, lector: lector_() });
 }

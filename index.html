@@ -72,6 +72,10 @@ label{display:block;font-size:13px;color:var(--mut);margin:14px 0 6px}
 .row.pvf{color:var(--fg);text-decoration:none}
 .pvt{font-size:14px;line-height:1.3;margin:1px 0}
 .pvd{margin-left:18px}
+.pvn{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0}
+.pvn div{position:relative;width:84px;height:108px;border-radius:10px;background:var(--soft);display:flex;align-items:center;justify-content:center;font-size:34px}
+.pvn img{width:100%;height:100%;object-fit:cover;border-radius:10px}
+.pvn button{position:absolute;top:2px;right:2px;width:30px;height:30px;border:0;border-radius:99px;background:rgba(0,0,0,.6);color:#fff;font-size:15px;line-height:1}
 .pvq{margin-top:10px}
 .pvp{background:var(--soft);border-radius:12px;padding:10px 12px;margin:4px 0 10px}
 .pvp .row:last-child{border-bottom:0}
@@ -133,7 +137,7 @@ async function sync() {
       const p = pending[it.id];
       if (!p || it.actualitzat >= p.actualitzat) { items[it.id] = it; if (p) delete pending[it.id]; }
     }
-    since = j.now; lastErr = ''; persist(); render();
+    since = j.now; lastErr = ''; persist(); if (!pv.nou) render(); // no molestar mentre s'ompli la fitxa d'un document
   } catch (e) {
     lastErr = navigator.onLine ? (e.message || 'Error de connexió') : 'Sense connexió';
   }
@@ -668,13 +672,14 @@ function privada(sec) {
 // ---------- Metges i escola (privat de cada persona) ----------
 // No passa pel full compartit: cada persona té el seu script (apps-script/Privat.gs) al seu
 // compte de Google. L'adreça i la clau es guarden només en aquest aparell, i la llista de
-// documents només en memòria mentre la secció està oberta. Mai no va a `items`.
-const PV_NOU = () => ({ url: '', key: '', cred: '', grups: null, tab: 0, qui: null, q: '', obert: {}, msg: '', treballant: false });
+// documents només en memòria mentre la secció està oberta. Les fotos noves van directes al Drive.
+// Res d'això no va mai a `items`.
+const PV_NOU = () => ({ url: '', key: '', cred: '', grups: null, tab: 0, qui: null, q: '', obert: {}, msg: '', treballant: false, nou: null });
 let pv = PV_NOU(), pvAmagat = 0;
-function pvTanca() { if (pv.grups || pv.treballant) pv = PV_NOU(); }
+function pvTanca() { if (pv.grups || pv.treballant) { pvNet(pv.nou); pv = PV_NOU(); } }
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) pvAmagat = Date.now();
-  else if (pv.grups && Date.now() - pvAmagat > 5 * 60000) { pvTanca(); render(); }
+  else if (pv.grups && Date.now() - pvAmagat > (pv.nou ? 20 : 5) * 60000) { pvTanca(); render(); }
 });
 async function pvBaixa(url, key) {
   let j;
@@ -682,7 +687,7 @@ async function pvBaixa(url, key) {
   catch (e) { throw new Error(navigator.onLine ? 'No s\'ha pogut llegir el Drive. Revisa l\'adreça.' : 'Sense connexió: aquesta secció necessita internet.'); }
   if (!j.ok) throw new Error(j.error === 'clau' ? 'La clau no és correcta.' : 'Error del servidor.');
   if (!Array.isArray(j.grups)) throw new Error('Aquesta adreça no és la de la secció privada.');
-  return j.grups;
+  return Object.assign(j.grups, { desa: !!j.desa, lector: !!j.lector });
 }
 // Fa la feina i, si mentrestant s'ha eixit de la secció, descarta el resultat.
 async function pvFes(f) {
@@ -766,7 +771,7 @@ function pvOrdena(grups) {
     const w = pvParaules(x.f.nom).find(w => w.length > 5 && temes[w.slice(0, 6)]), t = w && temes[w.slice(0, 6)];
     if (t && (t.g !== x.g || x.tema === 'General')) { x.g = t.g; x.tema = t.tema; }
   });
-  docs.sort((a, b) => b.d.t - a.d.t);
+  docs.sort((a, b) => b.d.t - a.d.t || a.f.nom.localeCompare(b.f.nom, 'ca', { numeric: true }));
   return { qui: qui.map(k => ({ k, nom: noms[k] })), docs, links };
 }
 const pvO = () => pv.o && pv.o.de === pv.grups ? pv.o : (pv.o = Object.assign(pvOrdena(pv.grups), { de: pv.grups }));
@@ -805,11 +810,186 @@ function pvDocs() {
     }).join('') +
     links.filter(l => pvUrl(l.url)).map(l => '<a class="row pvf" href="' + pvUrl(l.url) + '" target="_blank" rel="noopener"><span>📁</span><div class="t"><div>' + esc(l.tema) + '</div><div class="sub">Obrir la carpeta al Drive</div></div></a>').join('');
 }
+// ---------- Afegir documents amb la càmera ----------
+// La foto original va directa al Drive de la persona pel seu script. El text que se'n llig només
+// servix per a proposar la fitxa: la persona la revisa abans de guardar.
+const PV_TEMES = [ // [nom, com es reconeix en el text i en les carpetes, pes, és de metges]
+  ['Al·lèrgia', /al[·.]?l?erg/g, 1, 1], ['Oftalmologia', /oftalm|optometr/g, 1, 1], ['Dermatologia', /dermat/g, 1, 1],
+  ['Dentista', /dentist|odontol|bucodental|ortodon/g, 1, 1], ['Traumatologia', /traumat|ortoped/g, 1, 1], ['Otorrino', /otorrino/g, 1, 1],
+  ['Neurologia', /neurolog|neuroped/g, 1, 1], ['Cardiologia', /cardiolog/g, 1, 1], ['Digestiu', /digestiu|digestivo|gastroent/g, 1, 1],
+  ['Psicologia', /psicolog/g, 1, 1], ['Logopèdia', /logoped/g, 1, 1], ['Fisioteràpia', /fisioter/g, 1, 1], ['Podologia', /podolog/g, 1, 1],
+  ['Radiologia', /radiolog|radiograf|radiodiag|ecograf/g, .6, 1], ['Urgències', /urgenci/g, .5, 1], ['Vacunes', /vacun/g, .5, 1],
+  ['Pediatra', /pediatr/g, .4, 1], ['Qualificacions', /qualificaci|calificaci|avaluaci|evaluaci/g, 1, 0],
+  ['Altes capacitats', /altes capacitats|altas capacidades/g, 1, 0], ['Horari', /horari|calendari/g, .5, 0], ['Admissió', /admissio|admision|matricula/g, .6, 0]];
+const PV_TIPUS = [['recepta', /\brecept|\breceta/], ['justificant', /justificant/], ['analítica', /analitica|analisis clinic/], ['consentiment', /consentimi?ent/],
+  ['autorització', /autoritzaci|autorizaci/], ['pressupost', /pressupost|presupuesto/], ['factura', /\bfactura/], ['certificat', /certificat|certificado/],
+  ['full de vacunació', /vacunaci/], ['notes', /qualificacions|calificaciones|butlleti/], ['matrícula', /matricula/], ['circular', /\bcircular\b|benvolgudes famil|estimades famil|estimadas famil/], ['informe', /\binforme/]];
+const pvMaj = t => t ? t[0].toUpperCase() + t.slice(1) : '';
+const pvISO = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const pvCompta = (re, t) => (t.match(re) || []).length;
+// Trau del text del paper el que es puga: de qui és, dates, tipus, temes i centre.
+function pvAnalitza(text, qui, ara) {
+  const n = normT(text), words = pvParaules(text), r = { qui: null, data: '', cita: '', que: '', centre: '', temes: [] };
+  const on = k => { const e = words.indexOf(k); return e >= 0 ? e : k.length > 3 ? -1 : (e2 => e2 < 0 ? -1 : 1e6 + e2)(words.findIndex(w => w.startsWith(k) && w.length < 7 && !w.startsWith('vicen'))); };
+  const trobats = qui.map(q => [on(q.k), q.k]).filter(x => x[0] >= 0).sort((a, b) => a[0] - b[0]);
+  if (trobats.length) r.qui = trobats[0][1];
+  const dates = [], hui = new Date(ara || Date.now()); hui.setHours(0, 0, 0, 0);
+  const posa = (i, a, m, d) => {
+    a = +a; if (a < 100) a += 2000; const x = new Date(a, m - 1, +d);
+    if (x.getMonth() !== m - 1 || x.getDate() !== +d || a < hui.getFullYear() - 15 || a > hui.getFullYear() + 2) return;
+    const abans = n.slice(Math.max(0, i - 60), i);
+    if (/(naix|nacim|nascu|f\.? ?n\.?|caduc|valide)[^\d]*$/.test(abans)) return;
+    dates.push({ x, cita: /\b(cita|citaci|revisi|proxim|visita)[^\d]*$/.test(abans), bona: /\b(data|fecha|consulta|emissi|emisi|alta|publicaci)[^\d]*$/.test(abans) });
+  };
+  for (const m of n.matchAll(/(?<!\d)(\d{1,2})\s?[\/.\-]\s?(\d{1,2})\s?[\/.\-]\s?(20\d\d|\d\d)(?!\d)/g)) posa(m.index, m[3], +m[2], m[1]);
+  for (const m of n.matchAll(/(?<!\d)(20\d\d)-(\d\d)-(\d\d)(?!\d)/g)) posa(m.index, m[1], +m[2], m[3]);
+  for (const m of n.matchAll(/(?<!\d)(\d{1,2})\s+(?:de\s+|d['’]\s?)?([a-z]{3,10})\s+(?:de\s+|del\s+)?(20\d\d)(?!\d)/g)) { const k = PV_MESOS[m[2].slice(0, 3)]; if (k) posa(m.index, m[3], k, m[1]); }
+  const fetes = dates.filter(d => d.x <= hui), futures = dates.filter(d => d.x > hui).sort((a, b) => b.cita - a.cita || a.x - b.x);
+  const feta = fetes.filter(d => d.bona).sort((a, b) => b.x - a.x)[0] || fetes.sort((a, b) => b.x - a.x)[0];
+  r.que = PV_TIPUS.map(([nom, re]) => [n.search(re), nom]).filter(x => x[0] >= 0).sort((a, b) => a[0] - b[0]).map(x => x[1])[0] || (/\bcita/.test(n) ? 'cita' : '');
+  if (/\b(qualificacions|calificaciones)\b/.test(n) && r.que === 'informe') r.que = 'notes';
+  r.metge = /hospital|centr[eo] de sal(ut|ud)|pacient|sanitat|sanidad|clinica|\bsip\b/.test(n);
+  if (futures.length) r.cita = pvISO(futures[0].x);
+  r.data = r.que === 'cita' && r.cita ? r.cita : feta ? pvISO(feta.x) : r.cita;
+  r.temes = PV_TEMES.map(t => ({ t, p: Math.min(pvCompta(t[1], n), 6) * t[2] })).filter(x => x.p).sort((a, b) => b.p - a.p);
+  const c = /(hospital|cl[ií]nica|centr[eo] de sal(?:ut|ud)|ceip|escola|colegio|col·legi)[ \t]+[^\n,;:()|\d]{3,40}/i.exec(text);
+  if (c) r.centre = c[0].trim().toLowerCase().replace(/(^|\s)(?!(?:de|del|la|el|i|y)\s)(\S)/g, (m, a, b) => a + b.toUpperCase());
+  return r;
+}
+// Carpetes on es pot guardar un document d'eixa persona.
+function pvCarpetes(k) {
+  const o = pvO(), de = t => pvParaules(t).filter(w => o.qui.some(q => q.k === w)), out = [];
+  pv.grups.forEach((g, gi) => {
+    let arrel = null;
+    g.carpetes.forEach(c => {
+      if (!c.url || c.enllac) return;
+      const d = de(c.nom), sol = !c.nom.includes(' › ');
+      if (sol && ((!arrel && normT(c.nom) === normT(g.nom)) || (k && normT(c.nom) === k && /^metg/.test(normT(g.nom))))) arrel = c;
+      if (d.length ? d.includes(k) : c.fitxers.length || !sol) out.push({ v: c.url, url: c.url, g: gi, nom: c.nom.split(' › ')[0] === g.nom ? c.nom : g.nom + ' › ' + c.nom, cami: c.nom, propi: d.length > 0 });
+    });
+    if (arrel) out.push({ v: '+' + arrel.url, url: arrel.url, g: gi, nova: true, nom: '➕ Carpeta nova dins de ' + g.nom });
+  });
+  return out;
+}
+const pvNomDe = k => (pvO().qui.find(q => q.k === k) || { nom: '' }).nom;
+const pvEsMetge = g => /^metg/.test(normT(pv.grups[g].nom)), pvEsEscola = g => /^escol/.test(normT(pv.grups[g].nom));
+// Ompli la fitxa amb el que s'ha llegit, sense tocar els camps que ja ha canviat la persona.
+function pvProposa() {
+  const N = pv.nou, a = N.a = pvAnalitza(N.fotos.map(f => f.text || '').join('\n'), pvO().qui), t = N.tocat;
+  if (!t.qui) N.qui = a.qui != null ? a.qui : pv.qui || '';
+  if (!t.data) N.data = a.data || pvISO(new Date());
+  if (!t.que) N.que = a.que;
+  const cs = pvCarpetes(N.qui);
+  if (!t.carpeta || !cs.some(c => c.v === N.carpeta)) {
+    const m = a.temes.filter(x => x.t[3]).reduce((s, x) => s + x.p, 0), e = a.temes.filter(x => !x.t[3]).reduce((s, x) => s + x.p, 0);
+    let mill = null, punts = 0;
+    cs.forEach(c => {
+      if (c.nova) return;
+      const p = a.temes.reduce((s, x) => s + (pvCompta(x.t[1], normT(c.cami)) ? x.p : 0), 0) + (c.propi ? .1 : 0);
+      if (p > punts + 1e-9 && p > .3) { punts = p; mill = c; }
+    });
+    const tema = a.temes.find(x => x.t[3]);
+    if (tema && m >= e && (!mill || punts < tema.p)) { const nova = cs.find(c => c.nova && pvEsMetge(c.g)); if (nova) { mill = nova; if (!t.nova) N.nova = [tema.t[0], pvNomDe(N.qui)].filter(Boolean).join(' '); } }
+    if (!mill && a.metge) mill = cs.find(c => !c.nova && c.propi && pvEsMetge(c.g) && normT(c.cami.split(' › ').pop()) === N.qui);
+    N.carpeta = mill ? mill.v : '';
+  }
+  if (!t.desc) {
+    const tm = a.temes.find(x => x.t[3]);
+    N.desc = [pvMaj(a.que), tm && a.que !== 'notes' ? tm.t[0] : '', a.centre, a.cita && a.cita !== N.data ? 'Pròxima cita: ' + new Date(a.cita + 'T12:00').toLocaleDateString('ca-ES') : ''].filter(Boolean).join(' · ');
+  }
+}
+function pvNomFinal() {
+  const N = pv.nou, c = pvCarpetes(N.qui).find(x => x.v === N.carpeta), nom = pvNomDe(N.qui); if (!c) return '';
+  const cami = c.nova ? N.nova : c.cami.split(' › ').pop(), tema = cami.split(/\s+/).filter(w => normT(w) !== N.qui).join(' ').trim();
+  const cap = pvEsMetge(c.g) ? (tema && normT(tema) !== normT(pv.grups[c.g].nom) ? pvMaj(tema) : 'Metge') : pvEsEscola(c.g) ? 'Escola' : 'Paper';
+  return [N.data, cap, nom].filter(Boolean).join(' ') + ' - ' + (N.que.trim() || 'document');
+}
+function pvTria1(camera) { // Obri la càmera o el selector de fitxers
+  const i = document.createElement('input'); i.type = 'file'; i.hidden = true;
+  i.accept = camera ? 'image/*' : 'image/*,application/pdf';
+  if (camera) i.setAttribute('capture', 'environment'); else i.multiple = true;
+  i.id = 'pv_fitxer'; const vell = document.getElementById(i.id); if (vell) vell.remove();
+  i.onchange = () => { const fs = [...i.files]; i.remove(); if (fs.length && pv.grups) pvAfig(fs); };
+  document.body.append(i); i.click();
+}
+const pvB64 = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.slice(r.result.indexOf(',') + 1)); r.onerror = () => no(new Error('No s\'ha pogut llegir la foto.')); r.readAsDataURL(b); });
+// Còpia reduïda només per a llegir el text; al Drive sempre hi va l'original.
+async function pvReduix(f) {
+  if (f.type === 'application/pdf') return f;
+  let m; try { m = await createImageBitmap(f); } catch (e) { return f; }
+  const k = Math.min(1, 2200 / Math.max(m.width, m.height)), c = document.createElement('canvas');
+  c.width = Math.round(m.width * k); c.height = Math.round(m.height * k); c.getContext('2d').drawImage(m, 0, 0, c.width, c.height);
+  return await new Promise(ok => c.toBlob(b => ok(b || f), 'image/jpeg', .85));
+}
+async function pvEnvia(cos) {
+  const c = LS.get('privat', {}); let j;
+  try { j = await (await fetch(c.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ key: c.key }, cos)) })).json(); }
+  catch (e) { throw new Error(navigator.onLine ? 'No s\'ha pogut enviar al Drive. Torna-ho a provar.' : 'Sense connexió. Torna-ho a provar quan tingues internet.'); }
+  if (!j.ok) throw new Error(j.error === 'carpeta' ? 'No es pot guardar en eixa carpeta.' : 'El Drive no ha pogut fer-ho (' + j.error + ').');
+  return j;
+}
+function pvNet(N) { if (N) N.fotos.forEach(f => f.src && URL.revokeObjectURL(f.src)); }
+function pvAfig(fs) {
+  const bons = fs.filter(f => /^image\/|^application\/pdf$/.test(f.type) && f.size < 30e6);
+  if (bons.length < fs.length) alert('Només es poden afegir fotos o PDF de menys de 30 MB.');
+  if (!bons.length) return;
+  if (!pv.nou) { pv.nou = { fotos: [], tocat: {}, qui: pv.qui || '', carpeta: '', nova: '', data: pvISO(new Date()), que: '', desc: '' }; pv.msg = ''; window.scrollTo(0, 0); }
+  const meu = pv, N = pv.nou, noves = bons.map(f => ({ f, src: f.type === 'application/pdf' ? '' : URL.createObjectURL(f), text: '', llegint: !!pv.grups.lector }));
+  N.fotos.push(...noves); pvProposa(); render();
+  if (pv.grups.lector) noves.forEach(async x => {
+    try { const b = await pvReduix(x.f); x.text = (await pvEnvia({ accio: 'llig', tipus: b.type, dades: await pvB64(b) })).text || ''; } catch (e) { x.error = true; }
+    x.llegint = false;
+    if (pv === meu && pv.nou === N && !pv.treballant) { pvProposa(); render(true); }
+  });
+}
+function pvCamp(k, v) { const N = pv.nou; N[k] = v; N.tocat[k] = true; if (k === 'qui') { N.tocat.carpeta = false; if (!N.tocat.nova) N.nova = ''; } if (k === 'qui' || k === 'carpeta') { if (k === 'qui') pvProposa(); else if (v[0] === '+' && !N.nova) N.nova = pvNomDe(N.qui); render(); } else { const e = $('#pv_nf'); if (e) e.textContent = pvNomFinal(); } }
+function pvLlevaFoto(i) { const N = pv.nou, f = N.fotos.splice(i, 1); pvNet({ fotos: f }); if (N.fotos.length) { pvProposa(); render(); } else pvCancela(true); }
+function pvCancela(ja) { if (!ja && !confirm('Eixir sense guardar? Les fotos es perdran.')) return; pvNet(pv.nou); pv.nou = null; pv.msg = ''; render(); }
+function pvGuarda() {
+  const N = pv.nou, c = pvCarpetes(N.qui).find(x => x.v === N.carpeta);
+  if (!c) { alert('Tria en quina carpeta va.'); return; }
+  if (c.nova && !N.nova.trim()) { alert('Posa un nom a la carpeta nova.'); return; }
+  if (!N.data) { alert('Posa la data del document.'); return; }
+  const base = pvNomFinal(), tot = N.fotos.length, desc = N.desc.trim();
+  return pvFes(async meu => {
+    for (let i = 0; i < tot; i++) {
+      const x = N.fotos[i]; if (x.guardat) continue;
+      N.pas = tot > 1 ? 'Guardant ' + (i + 1) + ' de ' + tot + '…' : 'Guardant…'; if (pv === meu) render();
+      const ext = x.f.type === 'application/pdf' ? 'pdf' : x.f.type === 'image/jpeg' ? 'jpg' : x.f.type.split('/')[1].replace(/\W.*/, '');
+      const j = await pvEnvia({ accio: 'guarda', carpeta: c.url, nova: c.nova ? N.nova.trim() : '', nom: base + (tot > 1 ? ' (' + (i + 1) + ' de ' + tot + ')' : '') + '.' + ext, desc, tipus: x.f.type, dades: await pvB64(x.f) });
+      if (!j.fitxer) throw new Error('Cal actualitzar el teu script per a poder guardar.');
+      x.guardat = true;
+    }
+    pvNet(N); meu.nou = null; meu.q = ''; meu.qui = N.qui; meu.tab = c.g;
+    try { const s = LS.get('privat', {}); meu.grups = await pvBaixa(s.url, s.key); } catch (e) { throw new Error('S\'ha guardat al Drive, però no s\'ha pogut actualitzar la llista. Torna a entrar a la secció.'); }
+    meu.msg = '✓ Guardat al Drive: ' + base;
+  });
+}
+function pvFitxa() {
+  const N = pv.nou, o = pvO(), cs = pvCarpetes(N.qui), c = cs.find(x => x.v === N.carpeta), llegint = N.fotos.some(f => f.llegint), algun = N.fotos.some(f => f.guardat);
+  const dis = pv.treballant ? ' disabled' : '', fix = pv.treballant || algun ? ' disabled' : '';
+  const nota = pv.treballant ? '' : llegint ? '🔎 Llegint el paper… Pots esperar o anar omplint.' : N.fotos.some(f => f.text) ? 'Això és el que he llegit. Revisa-ho abans de guardar.' : pv.grups.lector ? 'No he pogut llegir el text. Ompli-ho tu, per favor.' : 'Ompli la fitxa. Si actives el lector al teu script, l\'app la proposarà sola.';
+  return '<header><button class="back" onclick="pvCancela()" aria-label="Enrere"' + dis + '>‹</button><h1>Document nou</h1></header>' +
+    '<div class="pvn">' + N.fotos.map((f, i) => '<div>' + (f.src ? '<img src="' + f.src + '" alt="Pàgina ' + (i + 1) + '">' : '📕') + (fix ? '' : '<button onclick="pvLlevaFoto(' + i + ')" aria-label="Llevar">✕</button>') + '</div>').join('') + '</div>' +
+    '<div class="duo"><button class="btn sec" onclick="pvTria1(1)"' + fix + '>📷 Una altra pàgina</button><button class="btn sec" onclick="pvTria1(0)"' + fix + '>Triar fitxer</button></div>' +
+    (nota ? '<p class="mut">' + nota + '</p>' : '') +
+    '<label>De qui és</label><select id="pv_nq" onchange="pvCamp(\'qui\',this.value)"' + fix + '>' + o.qui.concat({ k: '', nom: 'Comú' }).map(q => '<option value="' + esc(q.k) + '"' + (q.k === N.qui ? ' selected' : '') + '>' + esc(q.nom) + '</option>').join('') + '</select>' +
+    '<label>Carpeta</label><select id="pv_nc" onchange="pvCamp(\'carpeta\',this.value)"' + fix + '><option value="">Tria una carpeta</option>' + cs.map(x => '<option value="' + esc(x.v) + '"' + (x === c ? ' selected' : '') + '>' + esc(x.nom) + '</option>').join('') + '</select>' +
+    (c && c.nova ? '<label>Nom de la carpeta nova</label><input id="pv_nn" value="' + esc(N.nova) + '" oninput="pvCamp(\'nova\',this.value)"' + fix + '>' : '') +
+    '<label>Data</label><input id="pv_nd" type="date" value="' + esc(N.data) + '" oninput="pvCamp(\'data\',this.value)"' + fix + '>' +
+    '<label>Què és</label><input id="pv_nw" placeholder="informe, recepta, justificant…" value="' + esc(N.que) + '" oninput="pvCamp(\'que\',this.value)"' + fix + '>' +
+    '<label>Descripció curta</label><input id="pv_ns" maxlength="200" value="' + esc(N.desc) + '" oninput="pvCamp(\'desc\',this.value)"' + fix + '>' +
+    '<p class="mut">Es guardarà com: <b id="pv_nf">' + esc(pvNomFinal()) + '</b></p>' + (pv.msg ? '<p class="mut" style="color:var(--warn)">' + esc(pv.msg) + '</p>' : '') +
+    '<button class="btn wide" onclick="pvGuarda()"' + dis + '>' + (pv.treballant ? esc(N.pas || 'Guardant…') : 'Guardar al Drive') + '</button>';
+}
 function privat() {
+  if (pv.grups && pv.nou) return pvFitxa();
   const t = header('Metges i escola', ''), msg = pv.msg ? '<p class="mut" style="color:var(--warn)">' + esc(pv.msg) + '</p>' : '';
   if (pv.grups) {
     const s = pvTria();
-    return t + '<input id="pv_q" type="search" placeholder="Buscar un document" value="' + esc(pv.q) + '" oninput="pv.q=this.value;$(\'#pv_l\').innerHTML=pvDocs()">' +
+    return t + (pv.msg ? '<p class="mut">' + esc(pv.msg) + '</p>' : '') +
+      (pv.grups.desa ? '<div class="duo" style="margin-bottom:10px"><button class="btn" onclick="pvTria1(1)">📷 Fer una foto</button><button class="btn sec" onclick="pvTria1(0)">Triar fitxer</button></div>' : '') +
+      '<input id="pv_q" type="search" placeholder="Buscar un document" value="' + esc(pv.q) + '" oninput="pv.q=this.value;$(\'#pv_l\').innerHTML=pvDocs()">' +
       (s.qui.length ? '<div class="duo pvq">' + s.qui.map(q => '<button class="btn' + (q.k === pv.qui ? '' : ' sec') + '" data-k="' + esc(q.k) + '" onclick="pv.qui=this.dataset.k;pv.q=\'\';render()">' + esc(q.nom) + '</button>').join('') + '</div>' : '') +
       '<div class="tabs" style="margin-top:10px">' + s.tabs.map(g => '<button class="' + (g.k === s.tab ? 'act' : '') + '" onclick="pv.tab=' + g.k + ';pv.q=\'\';render()">' + esc(g.nom) + ' · ' + g.n + '</button>').join('') + '</div>' +
       '<div id="pv_l">' + pvDocs() + '</div><button class="btn del wide" onclick="pvLleva()">Llevar la secció d\'aquest aparell</button>';
