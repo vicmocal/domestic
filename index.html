@@ -1030,6 +1030,7 @@ function privat() {
 }
 
 // ---------- CB (privat de Víc) ----------
+// Ensenya el full i, darrere d'un botó, una anàlisi (per treballar més avant, Víc 22/12/2026).
 // Només pinta: rep el full ja llegit pel script privat, { files: [[...]] }, i no en guarda res.
 // Els noms, els grups i els imports ixen de les capçaleres del full, mai d'aquest codi: la fila
 // d'«Invertit» marca on acaben (damunt té els noms, i damunt d'eixa els grups) i cada fila amb
@@ -1108,7 +1109,56 @@ function cbMou(ev, svg) {
 }
 // Recorda els plegats oberts mentre la secció està oberta (fp.ui), per si la pantalla es repinta.
 const cbObri = k => '<details class="cbd" data-k="' + esc(k) + '"' + ((fp.ui.cb || {})[k] ? ' open' : '') + ' ontoggle="fp.ui.cb=Object.assign({},fp.ui.cb,{[this.dataset.k]:this.open})">';
+// ---------- CB: el full tal com està a l'Excel ----------
+// El script només passa els valors; colors, amplades i formats són els de la pestanya, per ordre de grup:
+// [fons, color del valor més alt, columnes del grup sense degradat]. Un degradat va de blanc (mínim) a eixe color (màxim).
+const CB_COLORS = [null, ['#fff2cc', '#ffd666'], ['#d0e0e3', '#57bb8a'], ['#fff2cc', '#ffd666'], ['#d9ead3', '#57bb8a', [0]], ['#ead1dc', '#e67c73', [0]]];
+const CB_AMPLES = [66, 67, 62, 48, 48, 48, 48, 50, 60, 49, 57, 72, 50, 72, 50], CB_PESTANYA = 900002;
+const cbBarreja = (color, q) => 'rgb(' + [1, 3, 5].map(i => Math.round(255 + (parseInt(color.slice(i, i + 2), 16) - 255) * q)).join() + ')';
+function cbFulla(files) {
+  const ple = v => String(v == null ? '' : v).trim() !== '', fs = files.slice(Math.max(files.findIndex(f => f.some(ple)), 0));
+  const nc = fs.reduce((m, f) => f.reduce((a, v, j) => ple(v) ? Math.max(a, j + 1) : a, m), 0), iInv = fs.findIndex(f => normT(String(f[0])) === 'invertit');
+  const caps = iInv > 1 ? fs[iInv - 2] : [], noms = iInv > 1 ? fs[iInv - 1] : [], cap = iInv > 1 ? fs.findIndex(f => cbData(f[0])) : 0;
+  // Per columna: grup, lloc dins del grup, si és de dividends i, si té degradat, el mínim i el màxim (el valor i els seus dividends van junts).
+  const cols = []; let g = -1, n = 0;
+  for (let c = 0; c < nc; c++) {
+    if (c > 1 && ple(caps[c])) { g++; n = 0; } else n++;
+    const div = c > 2 && /^div/.test(normT(String(noms[c] || ''))), k = CB_COLORS[g] || null;
+    cols.push({ c, k, n, div, suma: normT(String(noms[c] || '')) === 'suma', grau: !!k && !(k[2] || []).includes(div ? n - 1 : n) });
+  }
+  cols.forEach(x => {
+    if (!x.grau) return;
+    const cs = x.div ? [x.c - 1, x.c] : (cols[x.c + 1] || {}).div ? [x.c, x.c + 1] : [x.c], vs = fs.slice(cap).flatMap(f => cs.map(c => cbNum(f[c]))).filter(v => v !== null);
+    x.mn = Math.min(...vs); x.mx = Math.max(...vs);
+  });
+  const text = (v, i, x) => {
+    if (!ple(v)) return ''; const t = cbData(v), m = cbNum(v); if (t) return cbDia(t); if (m === null) return String(v);
+    if (/%/.test(String(fs[i][0]))) return (m * 100).toFixed(1).replace('.', ',') + '%';
+    return i < cap || x.div ? cbEur(m).slice(0, -2) : String(Math.round(m * 100) / 100).replace('.', ',');
+  };
+  const amp = cols.map(x => CB_AMPLES[x.c] || (x.div ? 50 : 59));
+  return '<div class="full" data-cf="' + cap + '"><table style="width:' + amp.reduce((a, b) => a + b, 0) + 'px"><colgroup>' + amp.map(a => '<col style="width:' + a + 'px">').join('') + '</colgroup>' + fs.map((f, i) => '<tr>' + cols.map(x => {
+    const grups = iInv > 1 && i === iInv - 2, m = cbNum(f[x.c]); let span = 1;
+    if (grups && x.c > 1) { if (!ple(f[x.c])) return ''; while (x.c + span < nc && !ple(f[x.c + span])) span++; }
+    const b = i >= iInv && i < cap ? '#f2f2f2' : !x.k ? '' : i >= cap && x.grau && m !== null ? cbBarreja(x.k[1], x.mx > x.mn ? (m - x.mn) / (x.mx - x.mn) : 1) : x.k[0];
+    const st = [b && 'background-color:' + b, x.div && !grups ? 'color:#666;text-align:right' : 'text-align:' + (x.c > 1 ? 'center' : i < cap ? 'left' : 'right'), (grups || (x.suma && i !== iInv - 1)) && 'font-weight:600', !x.c && 'left:0'].filter(Boolean).join(';');
+    return '<td' + (x.c ? '' : ' class="fx"') + (span > 1 ? ' colspan="' + span + '"' : '') + ' style="' + st + '">' + esc(text(f[x.c], i, x)) + '</td>';
+  }).join('') + '</tr>').join('') + '</table></div>';
+}
+// L'adreça del llibre no està ací: és la que ja porten les fulles de Vehicles i Cases.
+function cbUrl() {
+  const v = Object.keys(FITXES).flatMap(vistes).find(v => /^https:\/\/docs\.google\.com\/spreadsheets\//.test(v.dades.url || ''));
+  return v ? v.dades.url.split('#')[0] + '#gid=' + CB_PESTANYA : '';
+}
 function cbVista(d) {
+  const files = d && d.files || [], url = cbUrl();
+  if (fp.ui.analisi) return '<button class="btn sec wide" style="margin:0 0 8px" onclick="fp.ui.analisi=false;render()">‹ Tornar al full</button>' + cbAnalisi(d);
+  if (!files.some(f => f.some(v => v !== ''))) return '<div class="empty">El full està buit.</div>';
+  if (!fp.ui.vist) { fp.ui.vist = true; vistaLloc = { r: location.hash, x: 0, y: 1e6 }; } // la primera vegada, a l'última anotació
+  return cbFulla(files) + '<div class="duo" style="margin-top:12px">' + (url ? '<a class="btn" style="text-align:center;text-decoration:none" href="' + esc(url) + '" target="_blank" rel="noopener">Obrir l\'Excel</a>' : '') +
+    '<button class="btn sec" onclick="fp.ui.analisi=true;render();window.scrollTo(0,0)">Anàlisi</button></div>';
+}
+function cbAnalisi(d) {
   const o = cbLlig(d && d.files || []);
   if (!o || !o.punts.length) return '<div class="empty">No s\'han trobat les dades en el full.</div>';
   const n = o.punts.length, u = o.punts[n - 1], p = o.punts[n - 2], amb = o.grups.filter(g => g.invertit !== null);
