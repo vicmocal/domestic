@@ -1010,7 +1010,7 @@ function privat() {
 const FX_SECS = ['Venciments', 'Tasques', 'Dades', 'Documents', 'Historial'];
 const FITXES = {
   cases: { t: 'Cases', ic: '🏠', un: 'casa', fem: true, exemple: 'IBI, assegurança…', secs: ['Venciments', 'Rebuts', 'Tasques', 'Dades', 'Documents', 'Historial', 'Contactes'] },
-  vehicles: { t: 'Vehicles', ic: '🚗', un: 'vehicle', exemple: 'ITV, assegurança…' }
+  vehicles: { t: 'Vehicles', ic: '🚗', un: 'vehicle', km: true, exemple: 'ITV, assegurança…' }
 };
 const FX_CADA = [['', 'No es repetix'], ['1', 'Cada mes'], ['3', 'Cada 3 mesos'], ['6', 'Cada 6 mesos'], ['12', 'Cada any'], ['24', 'Cada 2 anys'], ['48', 'Cada 4 anys']];
 const FX_AVIS = 30; // dies abans d'un venciment en què ja avisa
@@ -1034,7 +1034,7 @@ function fitxesAvis(k) { // bombolles a l'inici: vençuts (roig) i pròxims 30 d
 }
 function fxFilaVenc(e, ambFitxa) {
   const n = fxDies(e.dades.data);
-  return '<div class="row" onclick="go(\'edit/' + e.id + '\')"><div class="t"><div>' + esc((ambFitxa ? items[e.dades.fitxa].text + ' · ' : '') + e.text) + '</div><div class="sub"><i class="dot" style="background:' + fxColor(n) + '"></i>' + fxData(e.dades.data) + ' · ' + fxQuan(n) + '</div></div>' +
+  return '<div class="row" onclick="go(\'edit/' + e.id + '\')"><div class="t"><div>' + esc((ambFitxa ? items[e.dades.fitxa].text + ' · ' : '') + e.text) + '</div><div class="sub"><i class="dot" style="background:' + fxColor(n) + '"></i>' + fxData(e.dades.data) + ' · ' + fxQuan(n) + (Number(e.dades.import) ? ' · ' + fxEur(e.dades.import) : '') + '</div></div>' +
     '<button class="btn sec" style="padding:8px 12px;font-size:14px" onclick="event.stopPropagation();fxFet(\'' + e.id + '\')">Fet</button></div>';
 }
 function fitxes(k) {
@@ -1044,7 +1044,13 @@ function fitxes(k) {
     return '<button class="tile" onclick="go(\'fitxa/' + x.id + '\')"><span>' + esc((x.dades || {}).icona || F.ic) + '</span><div>' + esc(x.text) + (p ? '<br><small><i class="dot" style="background:' + fxColor(fxDies(p.dades.data)) + '"></i>' + esc(p.text) + ' ' + fxQuan(fxDies(p.dades.data)) + '</small>' : '') + '</div></button>';
   }).join('') + '</div>' + (ls.length ? '' : '<div class="empty">Encara no hi ha cap ' + F.un + '.</div>') +
     (v.length ? '<h2>Pròxims venciments</h2>' + v.map(e => fxFilaVenc(e, true)).join('') : '') +
-    '<div class="add" style="margin-top:20px"><input id="nou" placeholder="Afegir ' + (F.fem ? 'una ' : 'un ') + F.un + '…" onkeydown="if(event.key===\'Enter\')fxNova(\'' + k + '\')"><button class="btn" onclick="fxNova(\'' + k + '\')">+</button></div>';
+    '<div class="add" style="margin-top:20px"><input id="nou" placeholder="Afegir ' + (F.fem ? 'una ' : 'un ') + F.un + '…" onkeydown="if(event.key===\'Enter\')fxNova(\'' + k + '\')"><button class="btn" onclick="fxNova(\'' + k + '\')">+</button></div>' + fxSync();
+}
+// Estat de la sincronització amb el full de comptabilitat: l'escriu l'script a l'item 'sync-estat'.
+function fxSync() {
+  const e = items['sync-estat']; if (!e || e.esborrat) return '';
+  const q = new Date((e.dades || {}).quan || ''), av = Array.isArray((e.dades || {}).avisos) ? e.dades.avisos : [];
+  return '<p class="mut" style="margin-top:24px">📊 ' + esc(e.text) + (isNaN(q) ? '' : ' · ' + q.toLocaleString('ca', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) + '</p>' + av.map(a => '<p class="mut">⚠️ ' + esc(a) + '</p>').join('');
 }
 function fxNova(k) { const v = $('#nou').value.trim(); if (v) go('fitxa/' + create(k, v).id); }
 function fitxa(id) {
@@ -1065,13 +1071,16 @@ function fitxa(id) {
   return h + '<button class="btn sec wide" onclick="go(\'edit/' + id + '\')">Editar la fitxa</button>';
 }
 // ---------- Rebuts de les cases ----------
-// Items de k + '-el' amb seccio 'Rebuts' i dades { fitxa, grup, import (euros sencers), data, exercici }.
+// Items de k + '-el' amb seccio 'Rebuts' i dades { fitxa, grup, import (euros sencers), data }.
+// dades.full = pestanya del full on està apuntat («Cases26» = exercici 2026); la posa la sincronització.
 // L'IBI porta `any` en lloc de data, i en «Altres» el text és el detall. L'assegurança és el seu venciment (dades.import i pren).
 // Es sincronitzen amb el full de comptabilitat; l'apartat apareix quan la sincronització ha portat els primers.
 const RB_GRUPS = ['IBI', 'Comunitat', 'Llum', 'Aigua', 'Altres'];
 const rbActiu = k => all(k + '-el').some(e => e.seccio === 'Rebuts');
 const fxEur = n => String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ' €';
-const rbExercici = e => String(e.dades.exercici || e.dades.any || (e.dades.data || '').slice(0, 4));
+const rbExercici = e => { const m = /(\d\d)$/.exec(e.dades.full || ''); return m ? '20' + m[1] : String(e.dades.any || (e.dades.data || '').slice(0, 4)); };
+const fxSencer = t => { const n = rbNum(t); return isNaN(n) ? undefined : n; };
+const fxAmbImport = i => i.seccio === 'Venciments' && /^(asseguran|impost)/.test(normT(i.text));
 function rebuts(k, id) {
   const tots = fxEls(k, id).filter(e => e.seccio === 'Rebuts'), anys = [...new Set(tots.map(rbExercici).filter(Boolean))].sort().reverse();
   const any = anys.includes(ui.rbAny) ? ui.rbAny : anys[0] || '', del = tots.filter(e => rbExercici(e) === any), suma = a => a.reduce((n, e) => n + (Number(e.dades.import) || 0), 0);
@@ -1116,8 +1125,7 @@ function rbGuarda(fid, id) {
   if (g === 'IBI' ? !/^20\d\d$/.test(any) : !ui.rbData) { alert(g === 'IBI' ? 'Falta l\'any de l\'IBI.' : 'Falta la data.'); return; }
   if (g === 'Altres' && !ui.rbText.trim()) { alert('Escriu de què és.'); return; }
   const ll = items[fid].llista + '-el', dades = Object.assign({}, vell ? vell.dades : {}, { fitxa: fid, grup: g, import: n });
-  if (g === 'IBI') { dades.any = any; delete dades.data; } else { dades.data = ui.rbData; delete dades.any; }
-  if (!vell) dades.exercici = g === 'IBI' ? any : ui.rbData.slice(0, 4);
+  if (g === 'IBI') { dades.any = Number(any); delete dades.data; } else { dades.data = ui.rbData; delete dades.any; }
   // Al full només hi ha una casella d'IBI per casa i exercici.
   const altre = g === 'IBI' && all(ll).find(e => e.id !== id && e.seccio === 'Rebuts' && e.dades.fitxa === fid && e.dades.grup === 'IBI' && rbExercici(e) === rbExercici({ dades }));
   if (altre) { alert('Ja hi ha un IBI d\'eixe any: obri\'l i canvia\'n l\'import.'); return; }
@@ -1128,7 +1136,7 @@ function rbGuarda(fid, id) {
 function fxFila(e, s) {
   const d = e.dades, url = /^https:\/\//.test(d.url || '') ? d.url : '';
   const tel = (d.tel || '').replace(/[^\d+]/g, '');
-  const sub = [d.tel || '', d.data ? fxData(d.data) : s === 'Venciments' ? 'Sense data' : '', e.notes.replace(/\s+/g, ' ').slice(0, 90)].filter(Boolean).join(' · ');
+  const sub = [d.tel || '', d.km ? fxEur(d.km).replace('€', 'km') : '', s === 'Historial' && d.import !== undefined && d.import !== '' ? fxEur(d.import) : '', d.data ? fxData(d.data) : s === 'Venciments' ? 'Sense data' : '', e.notes.replace(/\s+/g, ' ').slice(0, 90)].filter(Boolean).join(' · ');
   return '<div class="row ' + (s === 'Tasques' && e.estat === 1 ? 'on done' : '') + '" onclick="go(\'edit/' + e.id + '\')">' +
     (s === 'Tasques' ? '<div class="chk" onclick="event.stopPropagation();toggleDone(\'' + e.id + '\')">' + (e.estat === 1 ? '✓' : '') + '</div>' : '') +
     '<div class="t"><div>' + esc(e.text) + (d.valor ? ': <b>' + esc(d.valor) + '</b>' : '') + '</div>' + (sub ? '<div class="sub">' + esc(sub) + '</div>' : '') + '</div>' +
@@ -1137,7 +1145,7 @@ function fxFila(e, s) {
 }
 function fxAfig(id, s) {
   const x = items[id], v = (prompt(s === 'Venciments' ? 'Què venç? (' + FITXES[x.llista].exemple + ')' : 'Afegir a ' + s + ':') || '').trim(); if (!v) return;
-  const dades = { fitxa: id }; if (s === 'Historial') dades.data = fxISO(fxAvui());
+  const dades = { fitxa: id }; if (s === 'Historial') { dades.data = fxISO(fxAvui()); if (FITXES[x.llista].km) dades.grup = 'Manteniment'; }
   const e = create(x.llista + '-el', v, { seccio: s, dades });
   if (s !== 'Tasques') go('edit/' + e.id);
 }
@@ -1159,7 +1167,8 @@ function fitxaEdit(i) {
     if (i.seccio === 'Dades') h += camp('valor', 'Valor');
     if (i.seccio === 'Contactes') h += camp('tel', 'Telèfon', 'type="tel"');
     if (!['Dades', 'Contactes'].includes(i.seccio)) h += camp('data', 'Data', 'type="date"');
-    if (i.seccio === 'Venciments' && rbActiu(fitxesDe(i.llista))) h += camp('import', 'Prima o import (€)', 'inputmode="decimal"') + camp('pren', 'A nom de');
+    if (fxAmbImport(i)) h += camp('import', /^asseguran/.test(normT(i.text)) ? 'Prima (€)' : 'Import (€)', 'inputmode="decimal"') + (/^asseguran/.test(normT(i.text)) ? camp('pren', 'A nom de') : '');
+    if (i.seccio === 'Historial' && FITXES[fitxesDe(i.llista)].km) h += camp('km', 'Quilòmetres', 'inputmode="numeric"') + camp('import', 'Import (€)', 'inputmode="decimal"');
     if (i.seccio === 'Venciments') h += '<label>Es repetix</label><select id="e_cada">' + FX_CADA.map(([v, t]) => '<option value="' + v + '"' + (String(d.cada || '') === v ? ' selected' : '') + '>' + t + '</option>').join('') + '</select>';
     h += camp('url', 'Enllaç al document (Drive)', 'type="url" placeholder="https://drive.google.com/…"');
   }
@@ -1212,7 +1221,8 @@ function saveEdit(id, stay) {
   if (v('#e_notes') !== undefined) i.notes = v('#e_notes');
   i.dades = Object.assign({}, i.dades);
   for (const k of ['qui', 'data', 'dia', 'tenda', 'lloc', 'icona', 'valor', 'cada', 'url', 'tel']) if (v('#e_' + k) !== undefined) i.dades[k] = v('#e_' + k);
-  if (v('#e_import') !== undefined) { const n = rbNum(v('#e_import')); if (isNaN(n)) delete i.dades.import; else i.dades.import = n; i.dades.pren = v('#e_pren').trim(); }
+  if (v('#e_pren') !== undefined) i.dades.pren = v('#e_pren').trim();
+  for (const k of ['import', 'km']) if (v('#e_' + k) !== undefined) { const n = fxSencer(v('#e_' + k)); if (n === undefined) delete i.dades[k]; else i.dades[k] = n; }
   if (v('#e_ing') !== undefined) i.dades.ing = partIngs(v('#e_ing'));
   ui.editing = false; save(i); if (!stay) history.back();
 }
