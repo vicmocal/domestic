@@ -624,9 +624,10 @@ const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, 
 const unb64 = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 // Cada persona té la seua llista i la seua empremta. La clau de l'empremta es guarda
 // a les dades compartides (llista _empremta), així només l'aparell on es va activar la pot obrir.
+// Per a afegir una persona: una línia ací (k + les seues llistes) i, si vols, un color a COLORS_PERSONA.
 const PERSONES = { 'Víc': { k: 'vic', regals: 'regals', tasques: 'tasques', converses: 'converses' }, 'Vero': { k: 'vero', regals: 'regals-vero', tasques: 'tasques-vero', converses: 'converses-vero' } };
 const PRIVADES = { regals: 'Regals', tasques: 'Tasques', converses: 'Converses' };
-const REGALS_LL = Object.values(PERSONES).map(x => x.regals);
+const REGALS_LL = Object.values(PERSONES).map(x => x.regals).filter(Boolean);
 const ownerOf = ll => Object.keys(PERSONES).find(n => Object.keys(PRIVADES).some(sec => PERSONES[n][sec] === ll));
 const secOf = ll => Object.keys(PRIVADES).find(sec => Object.values(PERSONES).some(x => x[sec] === ll));
 const credsOf = n => { const it = items['empremta-' + PERSONES[n].k]; return it && !it.esborrat && it.dades && Array.isArray(it.dades.creds) ? it.dades.creds : []; };
@@ -682,7 +683,7 @@ const COLORS_PERSONA = { 'Víc': '#f5c518', 'Vero': '#d0459a' };
 const COLORS_LLISTA = ['#7b52c4', '#1f9e8f', '#e0761e', '#2f6fdf', '#c0392b', '#6d8b2f'];
 const GROC = '#f5c518', txtDe = c => c === GROC ? '#1c1c1e' : '#fff'; // sobre groc, text fosc
 function llistesColor(sec) {
-  return Object.keys(PERSONES).map(n => ({ lid: PERSONES[n][sec], nom: n, color: COLORS_PERSONA[n] }))
+  return Object.keys(PERSONES).filter(n => PERSONES[n][sec]).map((n, k) => ({ lid: PERSONES[n][sec], nom: n, color: COLORS_PERSONA[n] || COLORS_LLISTA[(COLORS_LLISTA.length - 1 - k) % COLORS_LLISTA.length] }))
     .concat(llistesDe(sec).map((x, k) => ({ lid: x.dades.lid, nom: x.text, color: COLORS_LLISTA[k % COLORS_LLISTA.length], item: x })));
 }
 // Inici: una bombolla del color de cada llista amb les seues marcades («es pot fer»).
@@ -695,7 +696,7 @@ function privada(sec) {
   const t = PRIVADES[sec];
   if (OBERTES.includes(sec)) {
     const n = PERSONES[LS.get('qui', '')] ? LS.get('qui', '') : '';
-    if (!n) return header(t, '') + '<div class="lock"><p><b>Qui eres?</b></p><div class="duo">' + Object.keys(PERSONES).map(x => '<button class="btn" onclick="triaPersona(\'' + x + '\')">' + x + '</button>').join('') + '</div></div>';
+    if (!n) return header(t, '') + '<div class="lock"><p><b>Qui eres?</b></p><div class="duo">' + Object.keys(PERSONES).filter(x => PERSONES[x][sec]).map(x => '<button class="btn" onclick="triaPersona(\'' + x + '\')">' + x + '</button>').join('') + '</div></div>';
     const extra = llistesDe(sec), sel = extra.find(x => x.dades.lid === LS.get('tab-' + sec, ''));
     const actiu = sel ? sel.dades.lid : PERSONES[n][sec];
     const tabs = '<div class="tabs">' + llistesColor(sec).map(x => {
@@ -710,7 +711,7 @@ function privada(sec) {
   if (!ui.unlocked) {
     const last = LS.get('qui', '');
     return header(t, '') + '<div class="lock"><span>🔒</span><p><b>Qui eres?</b></p><p class="mut">Tria i posa la teua empremta.</p><div class="duo">' +
-      Object.keys(PERSONES).map(n => '<button class="btn' + (last && last !== n ? ' sec' : '') + '" onclick="unlock(\'' + n + '\',\'' + sec + '\')">' + n + (credsOf(n).length ? '' : ' · activar') + '</button>').join('') + '</div></div>';
+      Object.keys(PERSONES).filter(n => PERSONES[n][sec]).map(n => '<button class="btn' + (last && last !== n ? ' sec' : '') + '" onclick="unlock(\'' + n + '\',\'' + sec + '\')">' + n + (credsOf(n).length ? '' : ' · activar') + '</button>').join('') + '</div></div>';
   }
   return simple(PERSONES[ui.unlocked][sec], t, '').replace('<h1>' + t + '</h1>', '<h1>' + t + ' · ' + esc(ui.unlocked) + '</h1>');
 }
@@ -1734,6 +1735,8 @@ function edit(id) {
   h += '<button class="btn wide" onclick="saveEdit(\'' + id + '\')">Guardar</button><button class="btn del wide" onclick="delItem(\'' + id + '\')">Esborrar</button>';
   const alt = altreTauler(i);
   if (alt) h += '<button class="btn sec wide" onclick="moureA(\'' + id + '\')">Moure a ' + PRIVADES[alt.sec] + '</button>';
+  const ds = destins(i);
+  if (ds.length) h += '<label>Passar a</label><div class="tabs">' + ds.map(x => '<button onclick="passarA(\'' + id + '\',\'' + x.lid + '\')"><i class="dot" style="background:' + x.color + '"></i>' + esc(x.nom) + '</button>').join('') + '</div>';
   return h;
 }
 function saveEdit(id, stay) {
@@ -1758,6 +1761,19 @@ function moureA(id) {
   saveEdit(id, true);
   const i = items[id], alt = altreTauler(i); if (!alt) return;
   i.llista = alt.ll; i.pos = all(alt.ll).reduce((m, x) => Math.max(m, x.pos || 0), 0) + 10;
+  save(i); history.back();
+}
+// Passar una tasca/conversa a una altra persona o a una llista afegida de la mateixa secció.
+function seccioOberta(ll) {
+  const s = secOf(ll); if (s) return OBERTES.includes(s) ? s : null;
+  const x = all('llistes').find(x => x.dades && x.dades.lid === ll);
+  return x && OBERTES.includes(x.dades.grup) ? x.dades.grup : null;
+}
+function destins(i) { const sec = seccioOberta(i.llista); return sec ? llistesColor(sec).filter(x => x.lid !== i.llista) : []; }
+function passarA(id, ll) {
+  saveEdit(id, true);
+  const i = items[id]; if (!destins(i).some(x => x.lid === ll)) return;
+  i.llista = ll; i.pos = all(ll).reduce((m, x) => Math.max(m, x.pos || 0), 0) + 10;
   save(i); history.back();
 }
 function delItem(id) {
