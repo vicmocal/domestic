@@ -449,11 +449,11 @@ function fiCompraBox() {
     '<p class="mut" style="margin:4px 0 10px">Compra ' + esc(f.tenda) + ' · ' + new Date().toLocaleDateString('ca', { day: 'numeric', month: 'short' }) + '</p>' +
     '<input id="fc_import" inputmode="decimal" placeholder="Quant ha costat? 0,00 €" autocomplete="off" value="' + esc(f.import) + '" oninput="ui.fc.import=this.value" onkeydown="if(event.key===\'Enter\')fcGuarda()">' +
     '<label>Qui paga</label><div class="tria">' + DP_GENT.map(k => bot(f.paga === k, 'fcPaga(\'' + k + '\')', dpNom(k))).join('') + '</div>' +
-    '<label>És compartida o individual?</label><div class="tria petit">' + bot(f.tipus === 'comp', 'fcTipus(\'comp\')', 'Compartida') + bot(f.tipus === 'ind', 'fcTipus(\'ind\')', 'Individual') + DP_GENT.filter(k => k !== f.paga).map(k => bot(f.tipus === k, 'fcTipus(\'' + k + '\')', 'Tota de ' + dpNom(k))).join('') + '</div>' +
+    '<label>És compartida o individual?</label><div class="tria petit">' + bot(f.tipus === 'comp', 'fcTipus(\'comp\')', 'Compartida') + (f.paga === dpJo() ? bot(f.tipus === 'ind', 'fcTipus(\'ind\')', 'Individual') : '') + DP_GENT.filter(k => k !== f.paga).map(k => bot(f.tipus === k, 'fcTipus(\'' + k + '\')', 'Tota de ' + dpNom(k))).join('') + '</div>' +
     (f.tipus === 'ind' && !fcPrivadaActiva() ? '<p class="mut" style="margin:8px 0 0">Les despeses individuals van a la teua part privada, que encara no està activada en este mòbil. Mentrestant no es poden apuntar des d\'ací.</p>' : '') +
     '<div class="duo" style="margin-top:12px"><button class="btn" onclick="fcGuarda()">Afegir a despeses</button><button class="btn sec" onclick="ui.fc=undefined;render()">Ara no</button></div></div>';
 }
-function fcPaga(k) { const f = ui.fc; if (f.tipus === k) f.tipus = f.paga; f.paga = k; render(); }
+function fcPaga(k) { const f = ui.fc; if (f.tipus === k) f.tipus = f.paga; f.paga = k; if (f.tipus === 'ind' && k !== dpJo()) f.tipus = ''; render(); }
 function fcTipus(t) { ui.fc.tipus = t; render(); }
 // «Individual» = despesa personal de qui paga: mai al full compartit. Es guarda amb la part privada
 // de Despeses quan estiga activada en este mòbil (window.dpPrivadaActiva / window.dpPrivadaGuarda).
