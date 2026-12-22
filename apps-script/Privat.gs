@@ -3,6 +3,7 @@
  * Cada persona en té un de propi, al seu compte de Google i amb la seua clau. Torna noms i
  * enllaços de documents, i guarda les fotos noves que s'hi envien des de l'app, només dins de
  * les carpetes de GRUPS. No canvia ni esborra cap document, i no toca el full compartit.
+ * També guarda les despeses personals en un full de càlcul propi, al mateix Drive.
  *
  * Instal·lació (cada persona, al seu compte): script.google.com > Projecte nou, enganxa
  * aquest codi, omple GRUPS, executa "configurar" i publica com a aplicació web
@@ -173,6 +174,58 @@ function guarda_(cos) {
   return { ok: true, fitxer: fitxer_(f, {}) };
 }
 
+// ---------- Despeses personals ----------
+// Viuen en un full de càlcul al Drive de qui té este script, que es crea la primera vegada que
+// s'usa. No passen mai pel full compartit. També es poden escriure o corregir en el mateix full.
+var DESPESES_FULL = 'Despeses';
+
+function despesesFull_() {
+  var props = PropertiesService.getScriptProperties(), id = props.getProperty('DESPESES');
+  if (id) {
+    var vell = SpreadsheetApp.openById(id).getSheetByName(DESPESES_FULL);
+    if (!vell) throw new Error('Al full de despeses falta la pestanya «' + DESPESES_FULL + '».');
+    return vell;
+  }
+  var llibre = SpreadsheetApp.create('Despeses personals (DomesTIC)'), sh = llibre.getSheets()[0];
+  llibre.setSpreadsheetTimeZone(Session.getScriptTimeZone());
+  sh.setName(DESPESES_FULL);
+  sh.getRange(1, 1, 1, 5).setValues([['Data', 'Import', 'Concepte', 'Categoria', 'id']]).setFontWeight('bold');
+  sh.setFrozenRows(1);
+  sh.getRange('A2:A').setNumberFormat('dd/mm/yyyy');
+  sh.getRange('B2:B').setNumberFormat('#,##0.00');
+  props.setProperty('DESPESES', llibre.getId());
+  return sh;
+}
+
+// canvis: [{ id, data 'AAAA-MM-DD', import en euros, text, cat }] o [{ id, esborrat: 1 }]. Torna-les totes.
+// Repetir un canvi no el duplica: es reconeix per l'id.
+function despeses_(canvis) {
+  var pany = LockService.getUserLock();
+  pany.waitLock(20000);
+  try {
+    var sh = despesesFull_(), zona = sh.getParent().getSpreadsheetTimeZone();
+    var llig = function () { var n = sh.getLastRow() - 1; return n > 0 ? sh.getRange(2, 1, n, 5).getValues() : []; };
+    (canvis || []).slice(0, 50).forEach(function (x) {
+      if (!x || !/^[a-z0-9]{6,40}$/.test(x.id || '')) throw new Error('despesa sense id');
+      var i = llig().map(function (r) { return String(r[4]); }).indexOf(x.id);
+      if (x.esborrat) { if (i >= 0) sh.deleteRow(i + 2); return; }
+      if (!(x.import > 0) || !isFinite(x.import) || !/^\d{4}-\d\d-\d\d$/.test(x.data || '')) throw new Error('despesa incompleta');
+      // L'apòstrof fa que el full ho guarde com a text, i no com a fórmula o data.
+      var fila = [Utilities.parseDate(x.data, zona, 'yyyy-MM-dd'), Math.round(x.import * 100) / 100, "'" + String(x.text || '').replace(/\s+/g, ' ').trim().slice(0, 200), "'" + String(x.cat || '').trim().slice(0, 60), "'" + x.id];
+      sh.getRange(i >= 0 ? i + 2 : sh.getLastRow() + 1, 1, 1, 5).setValues([fila]);
+    });
+    SpreadsheetApp.flush();
+    var mal = 0, files = [];
+    llig().forEach(function (r, i) {
+      if (r[0] === '' && r[1] === '' && r[2] === '') return;
+      if (!(r[0] instanceof Date) || typeof r[1] !== 'number' || !(r[1] > 0)) { mal++; return; }
+      if (!r[4]) { r[4] = Utilities.getUuid().replace(/-/g, ''); sh.getRange(i + 2, 5).setValue("'" + r[4]); } // escrita a mà en el full
+      files.push({ id: String(r[4]), data: Utilities.formatDate(r[0], zona, 'yyyy-MM-dd'), import: r[1], text: String(r[2]), cat: String(r[3]) });
+    });
+    return { ok: true, despeses: files, mal: mal, url: sh.getParent().getUrl() };
+  } finally { pany.releaseLock(); }
+}
+
 function resposta_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
@@ -188,6 +241,7 @@ function doPost(e) {
     if (cos.accio === 'full') return resposta_(pestanya_(cos.clau));
     if (cos.accio === 'llig') return resposta_(llig_(cos));
     if (cos.accio === 'guarda') return resposta_(guarda_(cos));
+    if (cos.accio === 'despeses') return resposta_(despeses_(cos.canvis));
   } catch (err) { return resposta_({ ok: false, error: String(err && err.message || err).slice(0, 200) }); }
   return resposta_({ ok: true, grups: llista_(), desa: true, lector: lector_(),
     fulls: FULLS.map(function (f) { return { clau: f.clau, nom: f.nom, ic: f.ic }; }) });
