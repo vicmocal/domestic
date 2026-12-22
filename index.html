@@ -128,6 +128,7 @@ label{display:block;font-size:13px;color:var(--mut);margin:14px 0 6px}
 .tria{display:flex;gap:8px}
 .tria button{flex:1;border:2px solid transparent;border-radius:12px;background:var(--soft);color:var(--fg);font:inherit;font-weight:600;padding:12px 8px;cursor:pointer}
 .tria button.act{border-color:var(--acc);background:#e8f3ee}
+.tria.petit button{font-size:14px;padding:12px 4px;white-space:nowrap}
 #d_import{font-size:30px;font-weight:700;text-align:center}
 </style>
 </head>
@@ -436,27 +437,40 @@ function toggleCart(id) { const i = items[id]; i.estat = i.estat === 2 ? 1 : 2; 
 function finishShop(s, tenda) {
   all(s).filter(i => i.estat === 2).forEach(i => { i.estat = 0; i.actualitzat = Date.now(); items[i.id] = i; pending[i.id] = JSON.parse(JSON.stringify(i)); });
   // En acabar, pregunta si es vol apuntar a Despeses (la tenda ja va posada; es pot saltar).
-  if (tenda) ui.fc = { s, tenda, import: '', paga: dpJo() || DP_GENT[0], per: DP_GENT.slice() };
+  if (tenda) ui.fc = { s, tenda, import: '', paga: dpJo() || DP_GENT[0], tipus: '' };
   persist(); render(); later();
   setTimeout(() => { const e = $('#fc_import'); if (e) e.focus(); }, 60);
 }
 function fiCompraBox() {
   const f = ui.fc; if (!f) return '';
-  if (f.fet) return '<div class="note" style="margin-bottom:14px">✓ Apuntat a <a href="#despeses">Despeses</a>: ' + esc('Compra ' + f.tenda) + ', ' + dpEur(f.fet) + '.</div>';
+  if (f.fet) return '<div class="note" style="margin-bottom:14px">✓ Apuntat a ' + (f.tipus === 'ind' ? 'les teues despeses' : '<a href="#despeses">Despeses</a>') + ': ' + esc('Compra ' + f.tenda) + ', ' + dpEur(f.fet) + '.</div>';
   const bot = (on, clic, t) => '<button class="' + (on ? 'act' : '') + '" aria-pressed="' + on + '" onclick="' + clic + '">' + t + '</button>';
   return '<div class="note" style="margin-bottom:14px"><b>Compra acabada. L\'afegim a Despeses?</b>' +
     '<p class="mut" style="margin:4px 0 10px">Compra ' + esc(f.tenda) + ' · ' + new Date().toLocaleDateString('ca', { day: 'numeric', month: 'short' }) + '</p>' +
     '<input id="fc_import" inputmode="decimal" placeholder="Quant ha costat? 0,00 €" autocomplete="off" value="' + esc(f.import) + '" oninput="ui.fc.import=this.value" onkeydown="if(event.key===\'Enter\')fcGuarda()">' +
     '<label>Qui paga</label><div class="tria">' + DP_GENT.map(k => bot(f.paga === k, 'fcPaga(\'' + k + '\')', dpNom(k))).join('') + '</div>' +
-    '<label>De qui és</label><div class="tria">' + bot(f.per.length > 1, 'fcPer(\'\')', 'Compartida') + DP_GENT.filter(k => k !== f.paga).map(k => bot(f.per.length === 1 && f.per[0] === k, 'fcPer(\'' + k + '\')', 'Tota de ' + dpNom(k))).join('') + '</div>' +
+    '<label>És compartida o individual?</label><div class="tria petit">' + bot(f.tipus === 'comp', 'fcTipus(\'comp\')', 'Compartida') + bot(f.tipus === 'ind', 'fcTipus(\'ind\')', 'Individual') + DP_GENT.filter(k => k !== f.paga).map(k => bot(f.tipus === k, 'fcTipus(\'' + k + '\')', 'Tota de ' + dpNom(k))).join('') + '</div>' +
+    (f.tipus === 'ind' && !fcPrivadaActiva() ? '<p class="mut" style="margin:8px 0 0">Les despeses individuals van a la teua part privada, que encara no està activada en este mòbil. Mentrestant no es poden apuntar des d\'ací.</p>' : '') +
     '<div class="duo" style="margin-top:12px"><button class="btn" onclick="fcGuarda()">Afegir a despeses</button><button class="btn sec" onclick="ui.fc=undefined;render()">Ara no</button></div></div>';
 }
-function fcPaga(k) { const f = ui.fc; if (f.per.length === 1 && f.per[0] === k) f.per = [f.paga]; f.paga = k; render(); }
-function fcPer(k) { ui.fc.per = k ? [k] : DP_GENT.slice(); render(); }
+function fcPaga(k) { const f = ui.fc; if (f.tipus === k) f.tipus = f.paga; f.paga = k; render(); }
+function fcTipus(t) { ui.fc.tipus = t; render(); }
+// «Individual» = despesa personal de qui paga: mai al full compartit. Es guarda amb la part privada
+// de Despeses quan estiga activada en este mòbil (window.dpPrivadaActiva / window.dpPrivadaGuarda).
+const fcPrivadaActiva = () => typeof window.dpPrivadaActiva === 'function' && typeof window.dpPrivadaGuarda === 'function' && !!window.dpPrivadaActiva();
 function fcGuarda() {
   const f = ui.fc; if (!f || f.fet) return;
   const c = dpCentims(f.import); if (!c) { alert('Escriu un import, per exemple 23,40.'); return; }
-  create('despeses', 'Compra ' + f.tenda, { dades: { import: c, paga: f.paga, per: f.per, data: fxISO(new Date()), tenda: f.tenda, compra: f.s } });
+  if (!f.tipus) { alert('Tria si és compartida o individual.'); return; }
+  const text = 'Compra ' + f.tenda, data = fxISO(new Date());
+  if (f.tipus === 'ind') {
+    if (!fcPrivadaActiva()) { alert('La part privada de Despeses encara no està activada en este mòbil.'); return; }
+    f.fet = c; render();
+    Promise.resolve(window.dpPrivadaGuarda({ text, import: c, data, tenda: f.tenda, compra: f.s })).catch(e => { f.fet = 0; render(); alert('No s\'ha pogut guardar: ' + (e && e.message || e)); });
+    return;
+  }
+  const per = f.tipus === 'comp' ? DP_GENT.slice() : [f.tipus];
+  create('despeses', text, { dades: { import: c, paga: f.paga, per, data, tenda: f.tenda, compra: f.s } });
   f.fet = c; render();
 }
 
