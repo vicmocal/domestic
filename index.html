@@ -424,16 +424,41 @@ function shopStore(s, tenda) {
   const list = pend(s).filter(i => tendaOf(i) === tenda);
   const any = pend(s).filter(i => !tendaOf(i));
   const got = list.concat(any).filter(i => i.estat === 2).length;
-  let h = header(tenda + ' · ' + SHOPS[s], 'compra/' + s);
+  let h = header(tenda + ' · ' + SHOPS[s], 'compra/' + s) + fiCompraBox();
   const rows = arr => bySec(arr).map(([sec, a]) => { a.sort((x, y) => x.estat - y.estat); return '<h2>' + esc(sec) + '</h2>' + a.map(i => '<div class="row ' + (i.estat === 2 ? 'on done' : '') + '" onclick="toggleCart(\'' + i.id + '\')"><div class="chk">' + (i.estat === 2 ? '✓' : '') + '</div><div class="t"><div>' + esc(i.text) + '</div>' + (i.notes ? '<div class="sub">' + esc(i.notes.slice(0, 80)) + '</div>' : '') + '</div></div>').join(''); }).join('');
   if (!list.length && !any.length) return h + '<div class="empty">No hi ha res per comprar a ' + esc(tenda) + '.</div>';
   h += '<p class="mut">' + got + ' de ' + (list.length + any.length) + ' al carro</p><div class="store">' + rows(list) + '</div>';
   if (any.length) h += '<h2 style="margin-top:30px;color:var(--fg)">També a qualsevol tenda</h2><div class="store">' + rows(any) + '</div>';
-  if (got) h += '<button class="btn wide" onclick="finishShop(\'' + s + '\')">Acabar la compra (' + got + ')</button>';
+  if (got) h += '<button class="btn wide" onclick="finishShop(\'' + s + '\',\'' + esc(tenda) + '\')">Acabar la compra (' + got + ')</button>';
   return h;
 }
 function toggleCart(id) { const i = items[id]; i.estat = i.estat === 2 ? 1 : 2; save(i); }
-function finishShop(s) { all(s).filter(i => i.estat === 2).forEach(i => { i.estat = 0; i.actualitzat = Date.now(); items[i.id] = i; pending[i.id] = JSON.parse(JSON.stringify(i)); }); persist(); render(); later(); }
+function finishShop(s, tenda) {
+  all(s).filter(i => i.estat === 2).forEach(i => { i.estat = 0; i.actualitzat = Date.now(); items[i.id] = i; pending[i.id] = JSON.parse(JSON.stringify(i)); });
+  // En acabar, pregunta si es vol apuntar a Despeses (la tenda ja va posada; es pot saltar).
+  if (tenda) ui.fc = { s, tenda, import: '', paga: dpJo() || DP_GENT[0], per: DP_GENT.slice() };
+  persist(); render(); later();
+  setTimeout(() => { const e = $('#fc_import'); if (e) e.focus(); }, 60);
+}
+function fiCompraBox() {
+  const f = ui.fc; if (!f) return '';
+  if (f.fet) return '<div class="note" style="margin-bottom:14px">✓ Apuntat a <a href="#despeses">Despeses</a>: ' + esc('Compra ' + f.tenda) + ', ' + dpEur(f.fet) + '.</div>';
+  const bot = (on, clic, t) => '<button class="' + (on ? 'act' : '') + '" aria-pressed="' + on + '" onclick="' + clic + '">' + t + '</button>';
+  return '<div class="note" style="margin-bottom:14px"><b>Compra acabada. L\'afegim a Despeses?</b>' +
+    '<p class="mut" style="margin:4px 0 10px">Compra ' + esc(f.tenda) + ' · ' + new Date().toLocaleDateString('ca', { day: 'numeric', month: 'short' }) + '</p>' +
+    '<input id="fc_import" inputmode="decimal" placeholder="Quant ha costat? 0,00 €" autocomplete="off" value="' + esc(f.import) + '" oninput="ui.fc.import=this.value" onkeydown="if(event.key===\'Enter\')fcGuarda()">' +
+    '<label>Qui paga</label><div class="tria">' + DP_GENT.map(k => bot(f.paga === k, 'fcPaga(\'' + k + '\')', dpNom(k))).join('') + '</div>' +
+    '<label>De qui és</label><div class="tria">' + bot(f.per.length > 1, 'fcPer(\'\')', 'Compartida') + DP_GENT.filter(k => k !== f.paga).map(k => bot(f.per.length === 1 && f.per[0] === k, 'fcPer(\'' + k + '\')', 'Tota de ' + dpNom(k))).join('') + '</div>' +
+    '<div class="duo" style="margin-top:12px"><button class="btn" onclick="fcGuarda()">Afegir a despeses</button><button class="btn sec" onclick="ui.fc=undefined;render()">Ara no</button></div></div>';
+}
+function fcPaga(k) { const f = ui.fc; if (f.per.length === 1 && f.per[0] === k) f.per = [f.paga]; f.paga = k; render(); }
+function fcPer(k) { ui.fc.per = k ? [k] : DP_GENT.slice(); render(); }
+function fcGuarda() {
+  const f = ui.fc; if (!f || f.fet) return;
+  const c = dpCentims(f.import); if (!c) { alert('Escriu un import, per exemple 23,40.'); return; }
+  create('despeses', 'Compra ' + f.tenda, { dades: { import: c, paga: f.paga, per: f.per, data: fxISO(new Date()), tenda: f.tenda, compra: f.s } });
+  f.fet = c; render();
+}
 
 // Menús nous: items de la llista 'menus' (dades.lid = llista dels plats); mateixa configuració que Poblet/Beni.
 const MENUS_FIXOS = ['menu-poblet', 'menu-beni'];
@@ -1926,7 +1951,7 @@ function render(keepFocus) {
   if (dragging) return;
   espaisCfg(); menusCfg(); llistesCfg();
   const r = location.hash.replace(/^#\/?/, '');
-  if (r !== lastRoute) { vistaTanca(true); ui.web = undefined; ui.q = ''; ui.grup = ''; ui.editing = false; ui.rbGrup = ui.rbText = ui.rbImport = ui.rbData = ui.rbNotes = ui.dp = ui.dpMes = undefined; if (!PRIVADES[p0(r)] && !r.startsWith('edit/')) ui.unlocked = false; lastRoute = r; window.scrollTo(0, 0); }
+  if (r !== lastRoute) { vistaTanca(true); ui.web = undefined; ui.q = ''; ui.grup = ''; ui.editing = false; ui.rbGrup = ui.rbText = ui.rbImport = ui.rbData = ui.rbNotes = ui.dp = ui.dpMes = ui.fc = undefined; if (!PRIVADES[p0(r)] && !r.startsWith('edit/')) ui.unlocked = false; lastRoute = r; window.scrollTo(0, 0); }
   if (r !== 'privat') pvTanca();
   if (p0(r) !== 'personals') dppTanca();
   else if (dpp.f && r !== 'personals/' + dpp.f.ruta) dpp.f = null;
