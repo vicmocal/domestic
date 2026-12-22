@@ -47,6 +47,8 @@ header h1{font-size:20px;font-weight:600;margin:0;flex:1;white-space:nowrap;over
 .cnt{display:inline-block;min-width:22px;padding:1px 7px;border-radius:99px;background:var(--acc);color:#fff;font-size:13px;text-align:center}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:1px}
 .tile.verd .cnt{box-shadow:0 0 0 2px #fff}
+.ull{flex:none;padding:6px 2px 6px 8px;font-size:17px;line-height:1;opacity:.2;filter:grayscale(1);cursor:pointer}
+.ull.on{opacity:1;filter:none}
 .drag{flex:none;padding:6px 4px 6px 10px;color:#c7c7cc;font-size:20px;line-height:1;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
 .row.dragging{background:#f2f2f7;border-radius:10px;box-shadow:0 2px 10px rgba(0,0,0,.12);position:relative;z-index:2}
 .chk{width:24px;height:24px;border-radius:50%;border:2px solid #c7c7cc;flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font-size:14px}
@@ -528,7 +530,7 @@ function newMenu() { const v = $('#nou').value.trim().replace(/^men[uú]\s+/i, '
 
 function simple(l, title, back) {
   const c = SIMPLE[l] || { t: title, check: true };
-  let list = all(l);
+  let list = all(l).filter(veig);
   const done = list.filter(i => i.estat === 1).length;
   if (c.check && !c.ara && !ui.showDone) list = list.filter(i => i.estat !== 1);
   const q = ui.q.trim().toLowerCase();
@@ -553,7 +555,7 @@ function simple(l, title, back) {
     h += list.map(i => rowSimple(i, c)).join('');
   }
   if (!list.length && !(c.dia && q)) h += '<div class="empty">' + (q ? 'Res amb «' + esc(ui.q) + '». Prem + per afegir-ho.' : 'Res per ací.') + '</div>';
-  if (c.ara && list.length) h += '<p class="mut">✓ es pot fer ara · ○ recordatori. ' + (l.startsWith('converses') ? 'Quan l\'hages tinguda, obri-la i esborra-la.' : 'Quan l\'acabes, obri-la i esborra-la.') + '</p>';
+  if (c.ara && list.length) h += '<p class="mut">✓ es pot fer ara · ○ recordatori' + (c.ull ? ' · 👁 la veu la resta' : '') + '. ' + (l.startsWith('converses') ? 'Quan l\'hages tinguda, obri-la i esborra-la.' : 'Quan l\'acabes, obri-la i esborra-la.') + '</p>';
   if (c.check && !c.ara && done) h += '<button class="btn sec wide" onclick="ui.showDone=!ui.showDone;render()">' + (ui.showDone ? 'Amagar' : 'Mostrar') + ' els fets (' + done + ')</button>';
   return h;
 }
@@ -565,8 +567,10 @@ function rowSimple(i, c) {
   const drag = c.ordre && !ui.q.trim() && (i.estat !== 1 || c.ara);
   return '<div class="row ' + (i.estat === 1 && c.check ? (c.ara ? 'on' : 'on done') : '') + '" data-id="' + i.id + '" onclick="go(\'edit/' + i.id + '\')">' +
     (c.check ? '<div class="chk" onclick="event.stopPropagation();toggleDone(\'' + i.id + '\')">' + (i.estat === 1 ? '✓' : '') + '</div>' : '') +
-    '<div class="t"><div>' + esc(i.text) + '</div>' + (sub.length ? '<div class="sub">' + esc(sub.join(' · ')) + '</div>' : '') + '</div>' +
+    '<div class="t"><div>' + esc(i.text) + '</div>' + (sub.length ? '<div class="sub">' + esc(sub.join(' · ')) + '</div>' : '') +
+    (c.ull && i.dades && i.dades.passat ? '<div class="sub passat">↪️ Passat per ' + esc(dpNom(i.dades.passat)) + '</div>' : '') + '</div>' +
     (c.maps ? '<a class="map" href="' + esc(mapsUrl(i)) + '" target="_blank" rel="noopener" onclick="event.stopPropagation()" aria-label="Obrir a Google Maps">📍</a>' : '') +
+    (c.ull && esMeua(i.llista) ? '<div class="ull' + (i.dades && i.dades.vis ? ' on' : '') + '" onclick="event.stopPropagation();toggleVis(\'' + i.id + '\')" aria-label="' + (i.dades && i.dades.vis ? 'Visible per a la resta' : 'Només per a tu') + '">👁</div>' : '') +
     (drag ? '<div class="drag" onclick="event.stopPropagation()" onpointerdown="dragStart(event)" aria-label="Arrossega per canviar la prioritat">⠿</div>' : '') + '</div>';
 }
 // ---------- Reordenar arrossegant (prioritat de les tasques) ----------
@@ -667,6 +671,7 @@ function addSimple(l) {
   const extra = {};
   if (SIMPLE[l] && SIMPLE[l].grup && ui.grup) extra.seccio = ui.grup;
   if (SIMPLE[l] && SIMPLE[l].stamp) extra.dades = { data: new Date().toISOString().slice(0, 10) };
+  if (SIMPLE[l] && SIMPLE[l].ull && !esMeua(l)) extra.dades = Object.assign({}, extra.dades, { vis: true });
   if (REGALS_LL.includes(l) && !ui.grup) { const p = prompt('Per a qui és?'); if (!p) return; extra.seccio = p.trim(); }
   create(l, v, extra); ui.q = ''; render();
   const el = $('#nou'); if (el) el.focus();
@@ -748,7 +753,20 @@ async function unlock(n, sec) {
 const OBERTES = ['tasques', 'converses'];
 // Llistes afegides dins de Tasques/Converses: items de 'llistes' amb dades.grup = 'tasques' o 'converses', compartides.
 function llistesDe(sec) { return all('llistes').filter(x => x.dades && x.dades.grup === sec); }
-function llistesCfg() { for (const sec of OBERTES) for (const x of llistesDe(sec)) SIMPLE[x.dades.lid] = { t: PRIVADES[sec], check: true, ordre: true, ara: true }; }
+function llistesCfg() {
+  for (const sec of OBERTES) {
+    for (const x of llistesDe(sec)) SIMPLE[x.dades.lid] = { t: PRIVADES[sec], check: true, ordre: true, ara: true };
+    // Llistes de cada persona: amb l'ullet (dades.vis) per a deixar-les veure a la resta.
+    for (const n of Object.keys(PERSONES)) if (PERSONES[n][sec]) SIMPLE[PERSONES[n][sec]] = { t: PRIVADES[sec], check: true, data: sec === 'tasques', ordre: true, ara: true, ull: true };
+  }
+}
+// Ullet: cada persona veu sempre les seues; de les altres, només les que tenen l'ullet encés.
+// (Només s'amaguen a la pantalla: les dades arriben igualment a tots els mòbils.)
+const amoK = l => { const n = ownerOf(l); return n ? PERSONES[n].k : ''; };
+const joK = () => Object.values(PERSONES).some(x => x.k === LS.get('jo', '')) ? LS.get('jo', '') : '';
+const esMeua = l => !!amoK(l) && amoK(l) === joK();
+const veig = i => !(SIMPLE[i.llista] || {}).ull || esMeua(i.llista) || !!(i.dades && i.dades.vis);
+function toggleVis(id) { const i = items[id]; i.dades = Object.assign({}, i.dades, { vis: !(i.dades && i.dades.vis) }); save(i); }
 function novaLlista(sec) {
   const v = (prompt('Nom de la llista nova') || '').trim(); if (!v) return;
   const x = create('llistes', v, { dades: { lid: 'l' + uid(), grup: sec } });
@@ -764,13 +782,15 @@ function llistesColor(sec) {
 }
 // Inici: una bombolla del color de cada llista amb les seues marcades («es pot fer»).
 function bombolles(sec) {
-  return llistesColor(sec).map(x => ({ x, n: all(x.lid).filter(i => i.estat === 1).length })).filter(o => o.n)
+  return llistesColor(sec).map(x => ({ x, n: all(x.lid).filter(i => i.estat === 1 && veig(i)).length })).filter(o => o.n)
     .map(o => bombolla(o.n, o.x.color, o.x.nom).replace('style="', 'style="color:' + txtDe(o.x.color) + ';')).join(' ');
 }
 function triaPersona(n) { LS.set('qui', n); render(); }
 function privada(sec) {
   const t = PRIVADES[sec];
   if (OBERTES.includes(sec)) {
+    if (!joK()) return header(t, '') + '<div class="lock"><p><b>De qui és este mòbil?</b></p><p class="mut">Cadascú veu les seues i, de la resta, només les que tenen l\'ullet 👁 encés.</p><div class="duo">' +
+      Object.keys(PERSONES).filter(x => PERSONES[x][sec]).map(x => '<button class="btn" onclick="LS.set(\'jo\',\'' + PERSONES[x].k + '\');triaPersona(\'' + x + '\')">' + x + '</button>').join('') + '</div></div>';
     const n = PERSONES[LS.get('qui', '')] ? LS.get('qui', '') : '';
     if (!n) return header(t, '') + '<div class="lock"><p><b>Qui eres?</b></p><div class="duo">' + Object.keys(PERSONES).filter(x => PERSONES[x][sec]).map(x => '<button class="btn" onclick="triaPersona(\'' + x + '\')">' + x + '</button>').join('') + '</div></div>';
     const extra = llistesDe(sec), sel = extra.find(x => x.dades.lid === LS.get('tab-' + sec, ''));
@@ -1947,6 +1967,8 @@ function passarA(id, ll) {
   saveEdit(id, true);
   const i = items[id]; if (!destins(i).some(x => x.lid === ll)) return;
   i.llista = ll; i.pos = all(ll).reduce((m, x) => Math.max(m, x.pos || 0), 0) + 10;
+  i.dades = Object.assign({}, i.dades);
+  if (joK() && amoK(ll) !== joK()) i.dades.passat = joK(); else delete i.dades.passat;
   save(i); history.back();
 }
 function delItem(id) {
