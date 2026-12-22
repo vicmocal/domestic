@@ -1146,12 +1146,12 @@ function cbFulla(files) {
   }).join('') + '</tr>').join('') + '</table></div>';
 }
 // L'adreça del llibre no està ací: és la que ja porten les fulles de Vehicles i Cases.
-function cbUrl() {
+function fpUrl(pestanya) {
   const v = Object.keys(FITXES).flatMap(vistes).find(v => /^https:\/\/docs\.google\.com\/spreadsheets\//.test(v.dades.url || ''));
-  return v ? v.dades.url.split('#')[0] + '#gid=' + CB_PESTANYA : '';
+  return v ? v.dades.url.split('#')[0] + '#gid=' + pestanya : '';
 }
 function cbVista(d) {
-  const files = d && d.files || [], url = cbUrl();
+  const files = d && d.files || [], url = fpUrl(CB_PESTANYA);
   if (fp.ui.analisi) return '<button class="btn sec wide" style="margin:0 0 8px" onclick="fp.ui.analisi=false;render()">‹ Tornar al full</button>' + cbAnalisi(d);
   if (!files.some(f => f.some(v => v !== ''))) return '<div class="empty">El full està buit.</div>';
   if (!fp.ui.vist) { fp.ui.vist = true; vistaLloc = { r: location.hash, x: 0, y: 1e6 }; } // la primera vegada, a l'última anotació
@@ -1187,7 +1187,7 @@ function cbAnalisi(d) {
 // FULLS no ix cap botó. Cada full es demana després de l'empremta i només viu en memòria (fp.d).
 // d = { files: [[...]] }: la pestanya sencera, dates 'AAAA-MM-DD', buides ''. Només lectura.
 const FP_NOU = () => ({ clau: '', d: null, ui: {}, msg: '', treballant: false });
-const FP_VISTES = { mora: d => moraVista(d), cb: d => typeof cbVista === 'function' ? cbVista(d) : '<p class="empty">🚧 En construcció</p>' };
+const FP_VISTES = { mora: (d, sub) => moraVista(d, sub), cb: d => typeof cbVista === 'function' ? cbVista(d) : '<p class="empty">🚧 En construcció</p>' };
 let fp = FP_NOU();
 const fpNet = l => (Array.isArray(l) ? l : []).filter(f => f && FP_VISTES[f.clau]).map(f => ({ clau: f.clau, nom: String(f.nom || f.clau), ic: String(f.ic || '') }));
 const fpLlista = () => fpNet((LS.get('privat', null) || {}).fulls);
@@ -1210,10 +1210,10 @@ async function fpObri(clau) {
   } catch (e) { meu.msg = e && e.name === 'NotAllowedError' ? 'No s\'ha pogut comprovar l\'empremta.' : (e.message || 'Error'); }
   meu.treballant = false; if (fp === meu) render();
 }
-function meuFull(clau) {
+function meuFull(clau, sub) {
   const f = fpLlista().find(x => x.clau === clau); if (!f) return home();
-  const t = header(f.nom, '');
-  if (fp.clau === clau && fp.d) return t + FP_VISTES[clau](fp.d);
+  const t = header(clau === 'mora' && MO_SUBS[sub] ? f.nom + ' · ' + MO_SUBS[sub][1] : f.nom, '');
+  if (fp.clau === clau && fp.d) return t + FP_VISTES[clau](fp.d, sub);
   const tr = fp.clau === clau && fp.treballant;
   return t + '<div class="lock"><span>🔒</span><p class="mut">Només s\'obri amb la teua empremta.</p>' + (fp.msg ? '<p class="mut" style="color:var(--warn)">' + esc(fp.msg) + '</p>' : '') + '<button class="btn wide" onclick="fpObri(\'' + clau + '\')"' + (tr ? ' disabled' : '') + '>' + (tr ? 'Obrint…' : 'Obrir') + '</button></div>';
 }
@@ -1233,31 +1233,73 @@ function moLlig(d) {
     return r;
   });
 }
-function moFila(r, caps) {
+function moFila(r, caps, valor) {
   const ob = (fp.ui.obert || {})[r.i], dia = x => /^\d{4}-/.test(x) ? new Date(x + 'T12:00').toLocaleDateString('ca-ES', { day: 'numeric', month: 'short' }) : '?';
   const sub = [dia(r.ent) + ' – ' + dia(r.eix), r.nits ? r.nits + (r.nits == 1 ? ' nit' : ' nits') : '', r.pers ? r.pers + ' pers.' : '', r.canal].filter(Boolean).join(' · ');
   const val = x => typeof x === 'number' ? String(x).replace('.', ',') : /^\d{4}-\d\d-\d\d$/.test(x) ? x.split('-').reverse().join('/') : x;
   const tel = String(r.tel).replace(/[^\d+]/g, '');
-  return '<div class="row' + (r.cancel ? ' done' : '') + '" onclick="fp.ui.obert=Object.assign({},fp.ui.obert,{' + r.i + ':' + !ob + '});render()"><div class="t"><div>' + esc(r.nom) + '</div><div class="sub">' + esc(sub) + (r.cancel ? ' · cancel·lada' : '') + '</div></div>' + (r.cancel ? '' : '<b>' + moEur(r.net) + '</b>') + '</div>' +
+  return '<div class="row' + (r.cancel ? ' done' : '') + '" onclick="fp.ui.obert=Object.assign({},fp.ui.obert,{' + r.i + ':' + !ob + '});render()"><div class="t"><div>' + esc(r.nom) + '</div><div class="sub">' + esc(sub) + (r.cancel ? ' · cancel·lada' : '') + '</div></div>' + (r.cancel ? '' : '<b>' + (valor || moEur(r.net)) + '</b>') + '</div>' +
     (ob ? '<div class="note">' + (tel.length > 8 ? '<a href="tel:' + tel + '">📞 Telefonar</a>\n' : '') + r.f.slice(0, 24).map((x, k) => x !== '' && x !== '-' && caps[k] ? '<span class="mut">' + esc(caps[k]) + ':</span> ' + esc(val(x)) : '').filter(Boolean).join('\n') + '</div>' : '');
 }
-function moraVista(d) {
-  const rs = moLlig(d); if (!rs) return '<p class="empty">No trobe les columnes del full. Potser han canviat de nom.</p>';
-  const avui = pvISO(new Date()), caps = d.files[0], perData = (a, b) => a.ent < b.ent ? -1 : a.ent > b.ent ? 1 : a.i - b.i;
-  const prox = rs.filter(r => !r.cancel && r.eix >= avui).sort(perData), pend = rs.filter(r => r.pend && r.eix < avui).sort(perData);
+const MO_SUBS = { full: ['📄', 'Full'], entrades: ['📅', 'Pròximes entrades'], neteges: ['🧹', 'Neteges per pagar'], resum: ['📊', 'Resum'] };
+const MO_PESTANYA = 900001, MO_AMPLES = [40, 66, 70, 70, 34, 70, 60, 130, 84, 58, 62, 66, 62, 72, 54, 56, 46, 50, 40, 64, 62, 80, 74, 260, 20, 190, 60, 70];
+const moPerData = (a, b) => a.ent < b.ent ? -1 : a.ent > b.ent ? 1 : a.i - b.i;
+function moraVista(d, sub) {
+  const rs = moLlig(d);
+  if (sub === 'full' || (!rs && !MO_SUBS[sub])) return (rs ? '' : '<p class="empty">No trobe les columnes del full. Potser han canviat de nom.</p>') + moFulla(d.files);
+  if (!rs) return '<p class="empty">No trobe les columnes del full. Potser han canviat de nom.</p>';
+  const avui = pvISO(new Date()), caps = d.files[0], prox = rs.filter(r => !r.cancel && r.eix >= avui).sort(moPerData);
+  if (sub === 'entrades') return prox.map(r => moFila(r, caps)).join('') || '<p class="empty">No n\'hi ha cap.</p>';
+  if (sub === 'neteges') return moNeteges(moDeute(d, rs, avui), caps);
+  if (sub === 'resum') return moResum(rs, caps, avui);
+  const t = moDeute(d, rs, avui), n = t.neteges.length + t.altres.length, peu = { full: '', entrades: prox.length ? prox.length + (prox.length === 1 ? ' reserva' : ' reserves') : 'Cap', neteges: n ? moEur(t.total) : 'Res pendent', resum: '' };
+  return '<div class="grid">' + Object.keys(MO_SUBS).map(k => '<button class="tile" onclick="go(\'meu/mora/' + k + '\')"><span>' + MO_SUBS[k][0] + '</span><div>' + MO_SUBS[k][1] + (peu[k] ? '<br><small>' + peu[k] + '</small>' : '') + '</div></button>').join('') + '</div>';
+}
+// El que es deu de les neteges: les estades ja acabades amb un «NO», al preu de l'última neteja pagada, i el requadre
+// «Altres pagaments pendents» del full, si hi és (davall del títol: concepte, import i data; sense import = per confirmar).
+function moDeute(d, rs, avui) {
+  const neteges = rs.filter(r => r.pend && r.eix < avui).sort(moPerData), pagades = rs.filter(r => Number(r.neteja) > 0).sort(moPerData), preu = pagades.length ? Number(pagades[pagades.length - 1].neteja) : null, altres = [];
+  d.files.some((f, i) => {
+    const c = f.findIndex(x => /^altres pagaments/.test(normT(String(x)))); if (c < 0) return false;
+    for (let k = i + 1; k < d.files.length && String(d.files[k][c]).trim(); k++) altres.push({ que: String(d.files[k][c]), import: typeof d.files[k][c + 1] === 'number' ? d.files[k][c + 1] : null, data: String(d.files[k][c + 2] || '') });
+    return true;
+  });
+  return { neteges, preu, altres, total: neteges.length * (preu || 0) + altres.reduce((s, x) => s + (x.import || 0), 0), dubtes: altres.filter(x => x.import === null).length + (preu === null ? neteges.length : 0) };
+}
+function moNeteges(t, caps) {
+  if (!t.neteges.length && !t.altres.length) return '<p class="empty">No hi ha res pendent de pagar.</p>';
+  const preu = x => x === null ? '<span class="mut">per confirmar</span>' : moEur(x);
+  return '<div class="cbt"><p class="mut">Total pendent</p><b>' + moEur(t.total) + '</b>' + (t.dubtes ? '<p class="mut" style="color:var(--warn)">Falta l\'import de ' + t.dubtes + (t.dubtes === 1 ? ' concepte' : ' conceptes') + '</p>' : '') + '</div>' +
+    (t.neteges.length ? '<h2>Neteges · ' + t.neteges.length + (t.preu ? ' × ' + moEur(t.preu) : '') + '</h2>' + t.neteges.map(r => moFila(r, caps, preu(t.preu))).join('') : '') +
+    (t.altres.length ? '<h2>Altres</h2>' + t.altres.map(x => '<div class="row" style="cursor:default"><div class="t"><div>' + esc(x.que) + '</div>' + (x.data ? '<div class="sub">' + esc(/^\d{4}-\d\d-\d\d$/.test(x.data) ? fxData(x.data) : x.data) + '</div>' : '') + '</div><b>' + preu(x.import) + '</b></div>').join('') : '') +
+    '<p class="mut">' + (t.preu && t.neteges.length ? 'Cada neteja es compta al preu de l\'última pagada. ' : '') + 'Són les estades ja acabades que al full tenen un «NO». Quan en pagues una, canvia el «NO» per l\'import.</p>';
+}
+function moResum(rs, caps, avui) {
   const anys = [...new Set(rs.map(r => r.ent.slice(0, 4)))].sort().reverse(), any = anys.includes(fp.ui.any) ? fp.ui.any : anys.includes(avui.slice(0, 4)) ? avui.slice(0, 4) : anys[0];
-  const del = rs.filter(r => r.ent.slice(0, 4) === any).sort((a, b) => perData(b, a)), bones = del.filter(r => !r.cancel), suma = k => bones.reduce((s, r) => s + (Number(r[k]) || 0), 0);
+  if (!any) return '<p class="empty">Encara no hi ha cap reserva.</p>';
+  const del = rs.filter(r => r.ent.slice(0, 4) === any).sort((a, b) => moPerData(b, a)), bones = del.filter(r => !r.cancel), suma = k => bones.reduce((s, r) => s + (Number(r[k]) || 0), 0);
   const linia = (a, b) => '<div class="row" style="cursor:default"><div class="t">' + a + '</div><b>' + b + '</b></div>';
-  let h = '<h2>Pròximes entrades</h2>' + (prox.map(r => moFila(r, caps)).join('') || '<p class="mut">No n\'hi ha cap.</p>');
-  if (pend.length) h += '<h2>Neteges per pagar · ' + pend.length + '</h2>' + pend.map(r => moFila(r, caps)).join('');
-  if (!any) return h;
-  h += '<h2>Resum</h2><div class="tabs">' + anys.map(a => '<button class="' + (a === any ? 'act' : '') + '" onclick="fp.ui.any=\'' + a + '\';render()">' + a + '</button>').join('') + '</div>' +
+  let h = '<div class="tabs">' + anys.map(a => '<button class="' + (a === any ? 'act' : '') + '" onclick="fp.ui.any=\'' + a + '\';render()">' + a + '</button>').join('') + '</div>' +
     linia('Reserves', bones.length) + linia('Nits', suma('nits')) + linia('Cost de les reserves', moEur(suma('cost'))) + linia('Comissions', moEur(suma('com'))) + linia('Ingrés net estimat', moEur(suma('net'))) +
     '<p class="mut">Comptat per data d\'entrada, amb les reserves futures i sense les cancel·lades. El net és el del full: no descompta les neteges.</p>';
   const canc = del.length - bones.length;
   const mesos = new Map(); (fp.ui.canc ? del : bones).forEach(r => { const k = r.ent.slice(0, 7); mesos.set(k, (mesos.get(k) || []).concat(r)); });
   mesos.forEach((l, k) => { h += '<h2>' + new Date(k + '-15T12:00').toLocaleDateString('ca-ES', { month: 'long' }) + '</h2>' + l.map(r => moFila(r, caps)).join(''); });
   return h + (canc ? '<button class="btn sec wide" onclick="fp.ui.canc=!fp.ui.canc;render()">' + (fp.ui.canc ? 'Amagar' : 'Mostrar') + ' les cancel·lades (' + canc + ')</button>' : '');
+}
+// La pestanya tal com està a l'Excel. El script només passa valors; els colors i les amplades són els seus.
+function moFulla(files) {
+  const ple = v => String(v == null ? '' : v).trim() !== '', nc = files.reduce((m, f) => f.reduce((a, v, j) => ple(v) ? Math.max(a, j + 1) : a, m), 0), url = fpUrl(MO_PESTANYA);
+  if (!nc) return '<div class="empty">El full està buit.</div>';
+  const cap = files[0].map(x => normT(String(x))), rev = cap.findIndex(x => x.startsWith('revisar')), fi = rev < 0 ? nc : rev; // de Revisar cap a la dreta no hi ha ratlles
+  const text = (v, j) => !ple(v) ? '' : typeof v === 'number' ? (j > fi && v < 1 ? (v * 100).toFixed(1).replace('.', ',') + '%' : (j === fi - 1 ? v.toFixed(2) : String(Math.round(v * 100) / 100)).replace('.', ',')) : /^\d{4}-\d\d-\d\d$/.test(v) ? v.split('-').map(Number).reverse().map((x, i) => i === 1 ? String(x).padStart(2, '0') : x).join('/') : String(v);
+  const amp = Array.from({ length: nc }, (_, j) => MO_AMPLES[j] || 70);
+  if (!fp.ui.vist) { fp.ui.vist = true; vistaLloc = { r: location.hash, x: 0, y: 1e6 }; } // la primera vegada, a les últimes reserves
+  return '<div class="full" data-cf="1"><table style="width:' + amp.reduce((a, b) => a + b, 0) + 'px"><colgroup>' + amp.map(a => '<col style="width:' + a + 'px">').join('') + '</colgroup>' + files.map((f, i) => '<tr>' + amp.map((_, j) => {
+    const v = f[j], capc = !i && j < fi + 1, b = capc ? '#356854' : i && j === rev && ple(v) ? '#fff299' : i % 2 === 0 && j < fi ? '#f6f8f9' : '';
+    const st = [b && 'background-color:' + b, capc && 'color:#fff', (capc || (j > fi && typeof v === 'string' && !i)) && 'font-weight:600', 'text-align:' + (capc ? 'center' : typeof v === 'number' || /^\d{4}-\d\d-\d\d$/.test(v) ? 'right' : 'left')].filter(Boolean).join(';');
+    return '<td style="' + st + '">' + esc(text(v, j)) + '</td>';
+  }).join('') + '</tr>').join('') + '</table></div>' + (url ? '<a class="btn wide" style="display:block;text-align:center;text-decoration:none" href="' + esc(url) + '" target="_blank" rel="noopener">Obrir l\'Excel</a>' : '');
 }
 
 // ---------- Fitxes (Cases i Vehicles) ----------
@@ -1659,7 +1701,7 @@ function render(keepFocus) {
   const r = location.hash.replace(/^#\/?/, '');
   if (r !== lastRoute) { vistaTanca(true); ui.web = undefined; ui.q = ''; ui.grup = ''; ui.editing = false; ui.rbGrup = ui.rbText = ui.rbImport = ui.rbData = ui.rbNotes = undefined; if (!PRIVADES[p0(r)] && !r.startsWith('edit/')) ui.unlocked = false; lastRoute = r; window.scrollTo(0, 0); }
   if (r !== 'privat') pvTanca();
-  if (r !== 'meu/' + fp.clau) fpTanca();
+  if (!(r + '/').startsWith('meu/' + fp.clau + '/')) fpTanca();
   const p = r.split('/');
   let h;
   if (!r) h = home();
@@ -1677,7 +1719,7 @@ function render(keepFocus) {
   else if (p[0] === 'f' && FITXES[p[1]]) h = vistaPantalla(p[1]);
   else if (p[0] === 'fitxa') h = vistaPantalla(items[p[1]] && FITXES[items[p[1]].llista] ? items[p[1]].llista : 'cases');
   else if (p[0] === 'privat') h = privat();
-  else if (p[0] === 'meu') h = meuFull(p[1]);
+  else if (p[0] === 'meu') h = meuFull(p[1], p[2]);
   else if (p[0] === 'feretes') h = simple('l1', 'Activitats feretes', '');
   else if (p[0] === 'e') { const e = ESPAIS.find(x => x[0] === p[1]), x = espaisNous().find(x => x.dades.lid === p[1]); h = e ? simple(e[0], e[1], 'espais') : x ? simple(x.dades.lid, nice(x.text), 'espais').replace('<h1>', '<h1 onclick="go(\'edit/' + x.id + '\')">') : home(); }
   else if (p[0] === 'llista') { const x = items[p[1]]; h = x ? simple(x.dades.lid, nice(x.text), x.dades.grup === 'menu' ? 'menu' : 'llistes').replace('<h1>', '<h1 onclick="go(\'edit/' + x.id + '\')">') : home(); }
