@@ -46,6 +46,7 @@ function configurar() {
   });
   FULLS.forEach(function (f) { Logger.log(f.nom + ': ' + pestanya_(f.clau).files.length + ' files'); });
   Logger.log(lector_() ? 'Lector de fotos: activat' : 'Lector de fotos: NO activat. Prem el + de Serveis, tria Drive API i prem Afig.');
+  if (typeof activarVista === 'function') activarVista(); // Vehicles i Cases, si el script du eixa part
   Logger.log('Clau privada: ' + clau);
 }
 
