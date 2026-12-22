@@ -90,12 +90,27 @@ label{display:block;font-size:13px;color:var(--mut);margin:14px 0 6px}
 .full td.fx,.full td.fxt{position:sticky;z-index:1}
 .full td.fx.fy{z-index:3}
 .full td.fy{z-index:2}
-.full td.nt{cursor:pointer;background-image:linear-gradient(225deg,#f5a623 5px,transparent 5.5px)}
+.full td.vv{background-color:#f4a9a3!important}
+.full td.vp{background-color:#ffe08a!important}
+.full td.pd{color:#2f6fdf!important;font-style:italic}
+.full td.er{outline:2px solid var(--warn);outline-offset:-2px}
+.full td.sel{outline:2px solid var(--acc);outline-offset:-2px}
+.ved{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--bg);border-top:1px solid var(--line);box-shadow:0 -4px 18px rgba(0,0,0,.14);padding:12px 16px calc(env(safe-area-inset-bottom) + 14px)}
+.ved>div{max-width:560px;margin:0 auto}
+.full td.nt{background-image:linear-gradient(225deg,#f5a623 5px,transparent 5.5px)}
 .full td.fx[rowspan]{overflow:visible}
 .full td.fx:not(.fy)[rowspan] span{display:block;position:sticky;top:60px;bottom:8px}
 .chips{display:flex;gap:4px;flex-wrap:wrap}
 .chips button{border:1px solid var(--line);background:var(--bg);border-radius:99px;padding:6px 9px;font:inherit;font-size:13px;color:var(--fg);cursor:pointer}
 .chips button.act{background:var(--acc);border-color:var(--acc);color:#fff}
+.cbt{text-align:center;margin:8px 0 14px}.cbt b{font-size:36px;letter-spacing:-.5px;line-height:1.2}
+.cbt p,.cbk p{margin:0}
+.cbk div{flex:1;background:var(--soft);border-radius:14px;padding:12px 14px}.cbk b{font-size:20px}
+.cbg svg{display:block;width:100%;touch-action:pan-y}.cbg text{font-size:10px;fill:var(--mut)}.cbg p{margin:4px 0}
+.cbd{border-bottom:1px solid var(--line)}
+.cbd summary{display:flex;align-items:center;cursor:pointer;list-style:none}.cbd summary::-webkit-details-marker{display:none}
+.cbd summary .cbl{flex:1}.cbd summary::after{content:'›';color:var(--mut);font-size:20px;margin-left:10px}.cbd[open] summary::after{transform:rotate(90deg)}
+.cbl{padding:10px 0}.cbl>div{display:flex;justify-content:space-between;gap:10px}.cbl b{white-space:nowrap}.cbl .sub{font-size:13px;color:var(--mut)}
 </style>
 </head>
 <body>
@@ -146,7 +161,7 @@ async function sync() {
       const p = pending[it.id];
       if (!p || it.actualitzat >= p.actualitzat) { items[it.id] = it; if (p) delete pending[it.id]; }
     }
-    since = j.now; lastErr = ''; persist(); if (!pv.nou) render(); // no molestar mentre s'ompli la fitxa d'un document
+    since = j.now; lastErr = ''; persist(); if (!pv.nou && !ui.vsel) render(); // no molestar mentre s'ompli la fitxa d'un document
   } catch (e) {
     lastErr = navigator.onLine ? (e.message || 'Error de connexió') : 'Sense connexió';
   }
@@ -1014,6 +1029,109 @@ function privat() {
     '<button class="btn wide" onclick="pvActiva()"' + dis + '>' + (pv.treballant ? 'Activant…' : 'Activar amb la meua empremta') + '</button>';
 }
 
+// ---------- CB (privat de Víc) ----------
+// Només pinta: rep el full ja llegit pel script privat, { files: [[...]] }, i no en guarda res.
+// Els noms, els grups i els imports ixen de les capçaleres del full, mai d'aquest codi: la fila
+// d'«Invertit» marca on acaben (damunt té els noms, i damunt d'eixa els grups) i cada fila amb
+// data és una anotació. Una columna «Div.» és dels dividends de la columna anterior.
+const cbNum = v => {
+  if (typeof v === 'number') return isFinite(v) ? v : null;
+  const t = String(v == null ? '' : v).replace(/[€\s]/g, '').replace(/−/g, '-');
+  return /^-?[\d.]+(,\d+)?$/.test(t) ? +t.replace(/\./g, '').replace(',', '.') : null;
+};
+const cbData = v => {
+  const t = String(v == null ? '' : v); let m = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/), d = null;
+  if (m) d = new Date(+m[3] < 100 ? 2000 + +m[3] : +m[3], m[2] - 1, +m[1], 12);
+  else if ((m = t.match(/^(\d{4})-(\d\d)-(\d\d)$/))) d = new Date(+m[1], m[2] - 1, +m[3], 12);
+  else if (/^\d{4}-\d\d-\d\dT/.test(t)) d = new Date(t);
+  return d && !isNaN(d) ? d.getTime() : null;
+};
+const cbEur = n => Math.round(n).toLocaleString('ca-ES', { useGrouping: 'always' }).replace('-', '−') + ' €';
+const cbMes = n => (Math.round(n) > 0 ? '+' : '') + cbEur(n);
+const cbPct = n => (n > 0 ? '+' : '') + (n * 100).toLocaleString('ca-ES', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).replace('-', '−') + ' %';
+const cbDia = t => new Date(t).toLocaleDateString('ca-ES', { day: 'numeric', month: 'numeric', year: '2-digit' });
+function cbLlig(files) {
+  const txt = v => String(v == null ? '' : v).trim(), iInv = files.findIndex(f => normT(txt(f[0])) === 'invertit');
+  if (iInv < 2) return null;
+  const noms = files[iInv - 1], caps = files[iInv - 2], inv = files[iInv];
+  const files2 = files.map(f => ({ t: cbData(f[0]), f })).filter(x => x.t).sort((a, b) => a.t - b.t);
+  if (!files2.length) return null;
+  const col = c => {
+    const amb = files2.filter(x => cbNum(x.f[c]) !== null), u = amb[amb.length - 1];
+    return { c, valor: u ? cbNum(u.f[c]) : null, t: u ? u.t : 0, invertit: cbNum(inv[c]), div: 0 };
+  };
+  const grups = []; let g = null, ant = null;
+  for (let c = 2; c < noms.length; c++) {
+    const nom = txt(noms[c]), cap = txt(caps[c]);
+    if (cap) grups.push(g = { nom: cap, suma: null, fills: [] });
+    if (!nom || !g) continue;
+    if (/^div/.test(normT(nom))) { if (ant) ant.div = files2.reduce((s, x) => s + (cbNum(x.f[c]) || 0), 0); continue; }
+    const x = Object.assign(col(c), { nom });
+    if (normT(nom) === 'suma') { g.suma = x; ant = null; } else { g.fills.push(x); ant = x; }
+  }
+  const suma = (l, k) => l.reduce((s, x) => s + (x[k] || 0), 0);
+  const gs = grups.map(g => {
+    const s = g.suma, invs = g.fills.filter(x => x.invertit !== null);
+    return { nom: g.nom, fills: g.fills, valor: s && s.valor !== null ? s.valor : suma(g.fills, 'valor'), t: Math.max(s ? s.t : 0, ...g.fills.map(x => x.t)),
+      invertit: s && s.invertit !== null ? s.invertit : invs.length ? suma(invs, 'invertit') : null, div: suma(g.fills, 'div') };
+  }).filter(g => g.t);
+  // Suma d'una anotació, per a comparar-la amb el total escrit. Si falta algun grup, no es pot comparar.
+  const sumaDe = f => {
+    let s = 0;
+    for (const g of grups) {
+      const v = g.suma && cbNum(f[g.suma.c]) !== null ? [cbNum(f[g.suma.c])] : g.fills.map(x => cbNum(f[x.c]));
+      if (v.includes(null)) return null;
+      s += v.reduce((a, b) => a + b, 0);
+    }
+    return s;
+  };
+  const punts = files2.map(x => ({ t: x.t, total: cbNum(x.f[1]), suma: sumaDe(x.f) })).filter(p => p.total !== null);
+  return { grups: gs, punts, des: files2[0].t };
+}
+function cbGrafic(ps) {
+  const W = 340, H = 150, x0 = 46, x1 = W - 6, y0 = 10, y1 = H - 22, vs = ps.map(p => p.total);
+  const mn = Math.min(...vs), mx = Math.max(...vs), brut = (mx - mn || Math.abs(mx) || 1) / 3, e = Math.pow(10, Math.floor(Math.log10(brut)));
+  const pas = [1, 2, 5, 10].map(k => k * e).find(k => k >= brut), a = Math.floor(mn / pas) * pas, b = Math.max(a + pas, Math.ceil(mx / pas) * pas);
+  const T0 = ps[0].t, T1 = ps[ps.length - 1].t, X = t => x0 + (x1 - x0) * (t - T0) / (T1 - T0), Y = v => y1 - (y1 - y0) * (v - a) / (b - a);
+  let reixa = ''; for (let v = a; v <= b + pas / 2; v += pas) reixa += '<line x1="' + x0 + '" x2="' + x1 + '" y1="' + Y(v) + '" y2="' + Y(v) + '" stroke="var(--line)"/><text x="' + (x0 - 6) + '" y="' + (Y(v) + 3) + '" text-anchor="end">' + cbEur(v).slice(0, -2) + '</text>';
+  const pts = ps.map(p => ({ x: +X(p.t).toFixed(1), y: +Y(p.total).toFixed(1), d: cbDia(p.t), v: cbEur(p.total) })), u = pts[pts.length - 1];
+  return '<div class="cbg"><p class="mut" id="cb_ll">Toca la línia per vore cada anotació</p><svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Evolució del total" data-p="' + esc(JSON.stringify(pts)) + '" onpointerdown="cbMou(event,this)" onpointermove="cbMou(event,this)">' +
+    reixa + '<text x="' + x0 + '" y="' + (H - 5) + '">' + pts[0].d + '</text><text x="' + x1 + '" y="' + (H - 5) + '" text-anchor="end">' + u.d + '</text>' +
+    '<polyline points="' + pts.map(p => p.x + ',' + p.y).join(' ') + '" fill="none" stroke="var(--acc)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>' +
+    '<line class="cbx" y1="' + y0 + '" y2="' + y1 + '" x1="' + u.x + '" x2="' + u.x + '" stroke="var(--mut)" visibility="hidden"/><circle cx="' + u.x + '" cy="' + u.y + '" r="4.5" fill="var(--acc)" stroke="var(--bg)" stroke-width="2"/></svg></div>';
+}
+function cbMou(ev, svg) {
+  const r = svg.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width * svg.viewBox.baseVal.width;
+  const p = JSON.parse(svg.dataset.p).reduce((a, b) => Math.abs(b.x - x) < Math.abs(a.x - x) ? b : a), l = svg.querySelector('.cbx'), c = svg.querySelector('circle');
+  l.setAttribute('x1', p.x); l.setAttribute('x2', p.x); l.setAttribute('visibility', 'visible'); c.setAttribute('cx', p.x); c.setAttribute('cy', p.y);
+  $('#cb_ll').textContent = p.d + ': ' + p.v;
+}
+// Recorda els plegats oberts mentre la secció està oberta (fp.ui), per si la pantalla es repinta.
+const cbObri = k => '<details class="cbd" data-k="' + esc(k) + '"' + ((fp.ui.cb || {})[k] ? ' open' : '') + ' ontoggle="fp.ui.cb=Object.assign({},fp.ui.cb,{[this.dataset.k]:this.open})">';
+function cbVista(d) {
+  const o = cbLlig(d && d.files || []);
+  if (!o || !o.punts.length) return '<div class="empty">No s\'han trobat les dades en el full.</div>';
+  const n = o.punts.length, u = o.punts[n - 1], p = o.punts[n - 2], amb = o.grups.filter(g => g.invertit !== null);
+  const inv = amb.reduce((s, g) => s + g.invertit, 0), guany = amb.reduce((s, g) => s + g.valor, 0) - inv, div = amb.reduce((s, g) => s + g.div, 0);
+  const vell = t => t && t < u.t ? ' · del ' + cbDia(t) : '';
+  const linia = x => '<div class="cbl"><div><span>' + esc(x.nom) + '</span><b>' + cbEur(x.valor) + '</b></div>' + sub(x) + '</div>';
+  const sub = x => '<div class="sub">' + (x.invertit ? '<span>Invertit ' + cbEur(x.invertit) + vell(x.t) + '</span><span>' + cbMes(x.valor - x.invertit) + ' (' + cbPct((x.valor - x.invertit) / x.invertit) + ')</span>' : '<span>' + vell(x.t).slice(3) + '</span>') + '</div>' +
+    (x.div ? '<div class="sub"><span>Dividends cobrats</span><span>' + cbMes(x.div) + '</span></div>' : '');
+  const grup = g => {
+    const cap = '<div class="cbl"><div><span>' + esc(g.nom) + '</span><b>' + cbEur(g.valor) + '</b></div>' + sub(g) + '</div>', fs = g.fills.filter(x => x.t);
+    return fs.length > 1 ? cbObri(g.nom) + '<summary>' + cap + '</summary><div class="pvd">' + fs.map(linia).join('') + '</div></details>' : '<div class="cbd">' + cap + '</div>';
+  };
+  const mal = o.punts.slice(-3).filter(x => x.suma !== null && Math.abs(x.total - x.suma) > 20);
+  return '<div class="cbt"><p class="mut">Total el ' + cbDia(u.t) + '</p><b>' + cbEur(u.total) + '</b>' + (p ? '<p class="mut">' + cbMes(u.total - p.total) + ' des del ' + cbDia(p.t) + '</p>' : '') + '</div>' +
+    (inv ? '<div class="duo cbk"><div><p class="mut">Guany</p><b>' + cbMes(guany) + '</b><p class="mut">' + cbPct(guany / inv) + '</p></div><div><p class="mut">Amb dividends</p><b>' + cbMes(guany + div) + '</b><p class="mut">' + cbPct((guany + div) / inv) + '</p></div></div>' : '') +
+    mal.map(x => '<p class="note">⚠️ El total escrit el ' + cbDia(x.t) + ' no quadra: és ' + cbEur(Math.abs(x.total - x.suma)) + (x.total < x.suma ? ' menys' : ' més') + ' que la suma de les parts.</p>').join('') +
+    (n > 1 ? '<h2>Evolució del total</h2>' + cbGrafic(o.punts) + '<p class="mut">Inclou els diners que entren o ixen del compte, no sols el guany.</p>' : '') +
+    '<h2>Repartiment</h2>' + o.grups.map(grup).join('') +
+    '<p class="mut">El guany és el valor d\'ara menys l\'invertit del que encara es té. Els dividends compten des del ' + cbDia(o.des) + '.</p>' +
+    cbObri('*') + '<summary><div class="cbl"><div><span>Totes les anotacions</span><b>' + n + '</b></div></div></summary>' +
+    o.punts.map((x, i) => '<div class="cbl"><div><span>' + cbDia(x.t) + '</span><b>' + cbEur(x.total) + '</b></div>' + (i ? '<div class="sub"><span></span><span>' + cbMes(x.total - o.punts[i - 1].total) + '</span></div>' : '') + '</div>').reverse().join('') + '</details>';
+}
+
 // ---------- Fulls privats (només en l'aparell de qui els té al seu script) ----------
 // El script privat (apps-script/Privat.gs, variable FULLS) diu quins fulls hi ha; sense script o sense
 // FULLS no ix cap botó. Cada full es demana després de l'empremta i només viu en memòria (fp.d).
@@ -1118,7 +1236,7 @@ function fxMes(data, mesos) {
 }
 const fxVenc = (k, id) => all(k + '-el').filter(e => e.seccio === 'Venciments' && e.dades.data && items[e.dades.fitxa] && !items[e.dades.fitxa].esborrat && (!id || e.dades.fitxa === id)).sort((a, b) => a.dades.data.localeCompare(b.dades.data));
 function fitxesAvis(k) { // bombolles a l'inici: vençuts (roig) i pròxims 30 dies (taronja)
-  const d = fxVenc(k).map(e => fxDies(e.dades.data)), v = d.filter(n => n < 0).length, p = d.filter(n => n >= 0 && n <= FX_AVIS).length;
+  const vs = vistes(k), d = vs.length ? vistaVenc(vs[0]).map(x => x.n) : fxVenc(k).map(e => fxDies(e.dades.data)), v = d.filter(n => n < 0).length, p = d.filter(n => n >= 0 && n <= FX_AVIS).length;
   return [v ? bombolla(v, fxColor(-1), 'Vençuts') : '', p ? bombolla(p, fxColor(0), 'Vencen prompte') : ''].filter(Boolean).join(' ');
 }
 function fxFilaVenc(e, ambFitxa) {
@@ -1129,7 +1247,9 @@ function fxFilaVenc(e, ambFitxa) {
 // ---------- La fulla de comptabilitat dins de l'app ----------
 // L'script copia cada pestanya a items de la llista '_vista': id 'vista-<pestanya>', text = pestanya i
 // dades { sec, url, quan, congelades: [files, columnes], cols: [px], estils, files: [[null | [text, estil, files, columnes, nota]]] }.
-// Una pestanya llarga va en més items ('vista-<pestanya>~2'…), amb dades.part. Només es mira: s'edita al full.
+// Una pestanya llarga va en més items ('vista-<pestanya>~2'…), amb dades.part. Un estil amb x: 1 és una fórmula.
+// dades.venc = [{ nom, que, data, f, c }]: les dates que vencen. Els canvis fets ací són items de '_ordres'
+// (dades { tab, f, c, nou, fila, salta } o { tab, f, tipus: 'fila' }): l'script els aplica i els esborra, o hi posa dades.error.
 function vistes(k) {
   return all('_vista').filter(i => i.dades && i.dades.sec === k && !i.dades.part && (Array.isArray(i.dades.files) || i.dades.error)).sort((a, b) => b.text.localeCompare(a.text, 'ca', { numeric: true }));
 }
@@ -1137,38 +1257,71 @@ function vistaFiles(v) {
   return all('_vista').filter(i => i.dades && i.dades.part && i.id.startsWith(v.id + '~')).sort((a, b) => a.dades.part - b.dades.part)
     .reduce((fs, i) => fs.concat(i.dades.files || []), v.dades.files || []);
 }
+const vistaVenc = v => (Array.isArray(v.dades.venc) ? v.dades.venc : []).filter(x => x && /^\d{4}-\d\d-\d\d$/.test(x.data)).map(x => Object.assign({}, x, { n: fxDies(x.data) })).sort((a, b) => a.n - b.n);
+const ordres = tab => all('_ordres').filter(o => o.dades && o.dades.tab === tab);
+const ordreDe = (tab, f, c) => ordres(tab).filter(o => o.dades.tipus !== 'fila' && o.dades.f === f && o.dades.c === c).pop();
 const vsColor = c => /^#[0-9a-f]{3,8}$/i.test(c || '') ? c : '';
 function vista(k) {
-  const vs = vistes(k), v = vs.find(x => x.id === ui.vista) || vs[0], d = v.dades, files = vistaFiles(v), F = FITXES[k];
-  const url = /^https:\/\/docs\.google\.com\//.test(d.url || '') ? d.url : '', q = new Date(d.quan || '');
+  const vs = vistes(k), v = vistaAra(k), d = v.dades, files = vistaFiles(v), F = FITXES[k], cf = Number((d.congelades || [])[0]) || 0, cc = Number((d.congelades || [])[1]) || 0;
+  const url = /^https:\/\/docs\.google\.com\//.test(d.url || '') ? d.url : '', q = new Date(d.quan || ''), venc = vistaVenc(v), os = ordres(v.text);
   let h = header(F.t, '');
   if (vs.length > 1) h += '<div class="tabs">' + vs.map(x => '<button class="' + (x === v ? 'act' : '') + '" data-v="' + esc(x.id) + '" onclick="ui.vista=this.dataset.v;render()">' + esc(x.text) + '</button>').join('') + '</div>';
   if (d.error) h += '<p class="mut" style="color:var(--warn)">⚠️ ' + esc(d.error) + '</p>';
-  const amp = (d.cols || []).map(c => Math.min(Math.max(Number(c) || 80, 24), 320)), [cf, cc] = d.congelades || [0, 0], total = amp.reduce((a, b) => a + b, 0);
-  // La primera columna es queda fixa mentre no es menge la pantalla.
+  h += venc.filter(x => x.n <= FX_AVIS).map(x => '<p class="mut" style="margin:2px 0"><i class="dot" style="background:' + fxColor(x.n) + '"></i>' + esc([x.nom, x.que].filter(Boolean).join(' · ')) + ' ' + fxQuan(x.n) + '</p>').join('');
+  h += os.filter(o => o.dades.error).map(o => '<div class="row" style="cursor:default"><div class="t"><div>⚠️ ' + (o.dades.tipus === 'fila' ? 'No s\'ha afegit la fila' : 'No s\'ha apuntat «' + esc(o.dades.nou) + '»') + '</div><div class="sub">' + esc(o.dades.error) + '</div></div><button class="btn sec" style="padding:8px 12px;font-size:14px" onclick="ordreLleva(\'' + o.id + '\')">Descartar</button></div>').join('');
+  const amp = (d.cols || []).map(c => Math.min(Math.max(Number(c) || 80, 24), 320)), total = amp.reduce((a, b) => a + b, 0);
+  // Les primeres columnes es queden fixes mentre no es mengen la pantalla.
   const fixes = amp.slice(0, cc).reduce((a, b) => a + b, 0) <= 170 ? cc : 0;
-  h += '<div class="full" data-cf="' + (Number(cf) || 0) + '"><table style="width:' + total + 'px"><colgroup>' + amp.map(a => '<col style="width:' + a + 'px">').join('') + '</colgroup>' + files.map((fila, i) => {
+  h += '<div class="full" data-cf="' + cf + '"><table style="width:' + total + 'px" onclick="vistaToca(event,\'' + k + '\')"><colgroup>' + amp.map(a => '<col style="width:' + a + 'px">').join('') + '</colgroup>' + files.map((fila, i) => {
     let esq = 0;
-    return '<tr>' + fila.map((c, j) => {
+    return '<tr>' + (fila || []).map((c, j) => {
       const x = esq; esq += amp[j] || 0;
-      if (!c) return vistaTapada(files, i, j) ? '' : '<td' + (j < fixes ? ' class="fx" style="left:' + x + 'px"' : '') + '></td>';
-      const e = (d.estils || [])[c[1]] || {}, rs = c[2] || 1, cs = c[3] || 1, nota = c[4] || '';
+      if (!c && vistaTapada(files, i, j)) return '';
+      const [text, est, rs = 1, cs = 1, nota = ''] = c || ['', -1], e = (d.estils || [])[est] || {}, o = os.filter(y => y.dades.f === i && y.dades.c === j && y.dades.tipus !== 'fila').pop(), ve = venc.find(y => y.f === i && y.c === j);
       const st = [vsColor(e.b) && 'background-color:' + e.b, vsColor(e.c) && 'color:' + e.c, e.n && 'font-weight:600', e.i && 'font-style:italic', { l: 'text-align:left', c: 'text-align:center', r: 'text-align:right' }[e.a], Number(e.m) && Number(e.m) !== 10 && 'font-size:' + Math.round(Math.min(Math.max(e.m * 1.1, 9), 20)) + 'px', j < fixes && 'left:' + x + 'px'].filter(Boolean).join(';');
-      const cl = [j < fixes ? 'fx' : '', nota ? 'nt' : ''].filter(Boolean).join(' ');
-      return '<td' + (cl ? ' class="' + cl + '"' : '') + (rs > 1 ? ' rowspan="' + Number(rs) + '"' : '') + (cs > 1 ? ' colspan="' + Number(cs) + '"' : '') + (st ? ' style="' + st + '"' : '') + (nota ? ' data-n="' + esc(nota) + '" onclick="vistaNota(this)"' : '') + '>' + (j < fixes && rs > 1 ? '<span>' + esc(c[0]) + '</span>' : esc(c[0])) + '</td>';
+      const cl = [j < fixes && 'fx', nota && 'nt', ve && !o && (ve.n < 0 ? 'vv' : ve.n <= FX_AVIS ? 'vp' : ''), o && (o.dades.error ? 'er' : 'pd')].filter(Boolean).join(' '), t = esc(o && !o.dades.error ? o.dades.nou || '—' : text);
+      return '<td data-p="' + i + ',' + j + '"' + (cl ? ' class="' + cl + '"' : '') + (rs > 1 ? ' rowspan="' + Number(rs) + '"' : '') + (cs > 1 ? ' colspan="' + Number(cs) + '"' : '') + (st ? ' style="' + st + '"' : '') + '>' + (j < fixes && rs > 1 ? '<span>' + t + '</span>' : t) + '</td>';
     }).join('') + '</tr>';
-  }).join('') + '</table></div><p id="v_nota" class="note" hidden></p>' +
-    '<p class="mut">Igual que el full de comptabilitat' + (isNaN(q) ? '' : ' · ' + q.toLocaleString('ca', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) + '</p><div class="duo">' +
-    (url ? '<a class="btn" style="text-align:center;text-decoration:none" href="' + esc(url) + '" target="_blank" rel="noopener">Obrir al full</a>' : '') +
-    '<button class="btn sec" onclick="go(\'f/' + k + '/fitxes\')">Fitxes i tasques</button></div>';
-  return h;
+  }).join('') + '</table></div>';
+  const pd = os.filter(o => !o.dades.error).length;
+  return h + '<p class="mut">' + (pd ? '⏳ ' + pd + (pd === 1 ? ' canvi pendent' : ' canvis pendents') + ' d\'apuntar al full' : 'Igual que el full de comptabilitat') + (isNaN(q) ? '' : ' · ' + q.toLocaleString('ca', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) + '<br>Toca una cel·la per a canviar-la.</p><div class="duo">' +
+    '<button class="btn sec" onclick="go(\'f/' + k + '/fitxes\')">Fitxes i tasques</button>' + (url ? '<a class="btn sec" style="text-align:center;text-decoration:none" href="' + esc(url) + '" target="_blank" rel="noopener">Obrir el full</a>' : '') + '</div>';
 }
+const vistaAra = k => { const vs = vistes(k); return vs.find(x => x.id === ui.vista) || vs[0]; };
+// Tocar una cel·la obri baix un quadre amb la nota i, si no és una fórmula ni la capçalera, el valor per a canviar-lo.
+// Mentre està obert (ui.vsel), la sincronització no torna a pintar la pantalla.
+function vistaToca(ev, k) {
+  const td = ev.target.closest('td[data-p]'); if (!td) return;
+  const [f, c] = td.dataset.p.split(',').map(Number), v = vistaAra(k), files = vistaFiles(v), d = v.dades, cel = (files[f] || [])[c] || ['', -1], cf = Number((d.congelades || [])[0]) || 0;
+  const calc = !!((d.estils || [])[cel[1]] || {}).x, cap = f < cf, o = ordreDe(v.text, f, c), nota = cel[4] || '';
+  vistaTanca(true); if (cap && !nota) return;
+  ui.vsel = { k, f, c, tab: v.text }; td.classList.add('sel');
+  // Títol: la capçalera de la columna, també quan està combinada.
+  const tit = []; for (let i = 0; i < cf; i++) { let j = c; while (j > 0 && !(files[i] || [])[j] && vistaTapada(files, i, j)) j--; const t = ((files[i] || [])[j] || [''])[0]; if (t && !tit.includes(t)) tit.push(t); }
+  const e = document.createElement('div'); e.className = 'ved'; e.id = 'v_ed';
+  e.innerHTML = '<div><div style="display:flex;align-items:center"><b style="flex:1">' + esc(cap ? cel[0] : tit.join(' · ') || cel[0]) + '</b><button class="icon" onclick="vistaTanca()" aria-label="Tancar">✕</button></div>' + (nota ? '<p class="mut" style="margin:4px 0 8px;white-space:pre-wrap">📝 ' + esc(nota) + '</p>' : '') +
+    (cap ? '' : calc ? '<p class="mut" style="margin:4px 0">' + esc(cel[0]) + ' · Esta cel·la es calcula sola.</p>' :
+      '<div class="add"><input id="v_nou" value="' + esc(o ? o.dades.nou : cel[0]) + '" autocomplete="off" onkeydown="if(event.key===\'Enter\')vistaGuarda()"><button class="btn" onclick="vistaGuarda()">Guardar</button></div><p class="mut" style="margin:0 0 8px">Dates: 05/01/26. Imports: 57 o 57,69. Buit, per a esborrar-ho.</p>') +
+    (cap ? '' : '<button class="btn sec" onclick="vistaFila()">＋ Afegir una fila ací</button>') + '</div>';
+  document.body.append(e);
+}
+function vistaTanca(calla) { const e = $('#v_ed'); if (e) e.remove(); document.querySelectorAll('.full td.sel').forEach(t => t.classList.remove('sel')); const hi = ui.vsel; ui.vsel = null; if (hi && !calla) render(); }
+function vistaGuarda() {
+  const s = ui.vsel; if (!s) return;
+  const v = vistes(s.k).find(x => x.text === s.tab), nou = $('#v_nou').value.trim(); if (!v) return vistaTanca();
+  const fila = vistaFiles(v)[s.f] || [], abans = ((fila[s.c] || [''])[0] || '').trim(), o = ordreDe(s.tab, s.f, s.c); ui.vsel = null;
+  // El que hi ha ara en la fila serveix a l'script per a comprovar que ningú l'ha canviada mentrestant.
+  const dades = { tab: s.tab, f: s.f, c: s.c, nou, fila: fila.map(x => x ? x[0] : ''), salta: [...new Set(ordres(s.tab).filter(x => x.dades.tipus !== 'fila' && x.dades.f === s.f && x.dades.c !== s.c && !x.dades.error).map(x => x.dades.c))] };
+  if (nou === abans) { if (o) { o.esborrat = 1; save(o); } } else if (o) { o.text = nou; o.dades = dades; save(o); } else create('_ordres', nou, { dades });
+  vistaTanca(true); render();
+}
+function vistaFila() { const s = ui.vsel, v = s && vistes(s.k).find(x => x.text === s.tab); if (!v) return; ui.vsel = null; create('_ordres', 'Fila nova', { dades: { tab: s.tab, f: s.f, tipus: 'fila', fila: (vistaFiles(v)[s.f] || []).map(x => x ? x[0] : '') } }); vistaTanca(true); render(); }
+function ordreLleva(id) { const o = items[id]; if (o) { o.esborrat = 1; save(o); } }
 // Una cel·la buida pot estar tapada per una de combinada que comença més amunt o a l'esquerra.
 function vistaTapada(files, i, j) {
   for (let a = i; a >= 0; a--) for (let b = j; b >= 0; b--) { const c = (files[a] || [])[b]; if (c && a + (c[2] || 1) > i && b + (c[3] || 1) > j) return true; }
   return false;
 }
-function vistaNota(td) { const n = $('#v_nota'); n.textContent = (td.textContent ? td.textContent + ': ' : '') + td.dataset.n; n.hidden = false; n.scrollIntoView({ block: 'nearest' }); }
 // Després de pintar: fixa les files de la capçalera (l'altura depén del text) i torna on s'estava mirant.
 let vistaLloc = null;
 function vistaFixa() {
@@ -1180,9 +1333,9 @@ function vistaFixa() {
 }
 
 function fitxes(k) {
-  const F = FITXES[k], ls = all(k), v = fxVenc(k).filter(e => fxDies(e.dades.data) <= 90);
+  const F = FITXES[k], ls = all(k), ambFulla = vistes(k).length > 0, v = ambFulla ? [] : fxVenc(k).filter(e => fxDies(e.dades.data) <= 90);
   return header(F.t, '') + '<div class="grid">' + ls.map(x => {
-    const p = fxVenc(k, x.id)[0];
+    const p = ambFulla ? null : fxVenc(k, x.id)[0];
     return '<button class="tile" onclick="go(\'fitxa/' + x.id + '\')"><span>' + esc((x.dades || {}).icona || F.ic) + '</span><div>' + esc(x.text) + (p ? '<br><small><i class="dot" style="background:' + fxColor(fxDies(p.dades.data)) + '"></i>' + esc(p.text) + ' ' + fxQuan(fxDies(p.dades.data)) + '</small>' : '') + '</div></button>';
   }).join('') + '</div>' + (ls.length ? '' : '<div class="empty">Encara no hi ha cap ' + F.un + '.</div>') +
     (v.length ? '<h2>Pròxims venciments</h2>' + v.map(e => fxFilaVenc(e, true)).join('') : '') +
@@ -1202,7 +1355,9 @@ function fitxa(id) {
   let h = header(((x.dades || {}).icona || FITXES[k].ic) + ' ' + x.text, 'f/' + k);
   if ((x.dades || {}).lloc) h += '<p style="margin:0 0 8px"><a style="color:var(--acc)" href="' + esc(mapsUrl(x)) + '" target="_blank" rel="noopener">📍 ' + esc(x.dades.lloc) + '</a></p>';
   if (x.notes) h += '<div class="note">' + linkify(x.notes) + '</div>';
+  const ambFulla = vistes(k).length > 0; // venciments, rebuts i historial ja es veuen a la fulla
   for (const s of FITXES[k].secs || FX_SECS) {
+    if (ambFulla && ['Venciments', 'Rebuts', 'Historial'].includes(s)) continue;
     if (s === 'Rebuts') { if (rbActiu(k)) h += rebuts(k, id); continue; }
     const a = s === 'Venciments' ? fxVenc(k, id).concat(els.filter(e => e.seccio === s && !e.dades.data)) : els.filter(e => e.seccio === s);
     if (s === 'Historial') a.sort((p, q) => (q.dades.data || '').localeCompare(p.dades.data || ''));
@@ -1449,7 +1604,7 @@ function render(keepFocus) {
   if (dragging) return;
   espaisCfg(); menusCfg(); llistesCfg();
   const r = location.hash.replace(/^#\/?/, '');
-  if (r !== lastRoute) { ui.web = undefined; ui.q = ''; ui.grup = ''; ui.editing = false; ui.rbGrup = ui.rbText = ui.rbImport = ui.rbData = ui.rbNotes = undefined; if (!PRIVADES[p0(r)] && !r.startsWith('edit/')) ui.unlocked = false; lastRoute = r; window.scrollTo(0, 0); }
+  if (r !== lastRoute) { vistaTanca(true); ui.web = undefined; ui.q = ''; ui.grup = ''; ui.editing = false; ui.rbGrup = ui.rbText = ui.rbImport = ui.rbData = ui.rbNotes = undefined; if (!PRIVADES[p0(r)] && !r.startsWith('edit/')) ui.unlocked = false; lastRoute = r; window.scrollTo(0, 0); }
   if (r !== 'privat') pvTanca();
   if (r !== 'meu/' + fp.clau) fpTanca();
   const p = r.split('/');
