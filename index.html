@@ -128,6 +128,7 @@ label{display:block;font-size:13px;color:var(--mut);margin:14px 0 6px}
 .tria{display:flex;gap:8px}
 .tria button{flex:1;border:2px solid transparent;border-radius:12px;background:var(--soft);color:var(--fg);font:inherit;font-weight:600;padding:12px 8px;cursor:pointer}
 .tria button.act{border-color:var(--acc);background:#e8f3ee}
+.sub.passat{color:var(--acc);font-weight:600}
 .tria.petit button{font-size:14px;padding:12px 4px;white-space:nowrap}
 #d_import{font-size:30px;font-weight:700;text-align:center}
 </style>
@@ -299,6 +300,9 @@ const DEF_TENDA = { poblet: 'Consum', beni: 'Mercadona' };
 const SHOP_DE = { vic: 'poblet', vero: 'beni' };
 const SHOP_IC = { poblet: '🛒', beni: '🧺' };
 const shopJo = () => SHOP_DE[dpJo()] || '';
+// Nota «Passat per …»: només mentre està pendent; en comprar-lo o llevar-lo es perd.
+const passatDe = i => i.estat > 0 && i.dades && i.dades.passat ? '<div class="sub passat">↪️ Passat per ' + esc(dpNom(i.dades.passat)) + '</div>' : '';
+function sensePassat(i) { if (i.dades && i.dades.passat) { i.dades = Object.assign({}, i.dades); delete i.dades.passat; } }
 const shopAltra = s => Object.keys(SHOPS).find(k => k !== s);
 const amoShop = s => dpNom(Object.keys(SHOP_DE).find(k => SHOP_DE[k] === s));
 function compraQui() {
@@ -319,11 +323,11 @@ function passaCompra(s) {
   const t = shopAltra(s), sel = ui.pas || {}, tria = pend(s).filter(i => sel[i.id]);
   for (const i of tria) {
     const ja = all(t).find(x => clauIng(x.text) === clauIng(i.text));
-    if (ja) { if (ja.estat !== 1 || tendaOf(ja) !== tendaOf(i)) { ja.estat = 1; ja.dades = Object.assign({}, ja.dades, { tenda: tendaOf(i) }); ja.actualitzat = Date.now(); items[ja.id] = ja; pending[ja.id] = JSON.parse(JSON.stringify(ja)); } }
+    if (ja) { ja.estat = 1; ja.dades = Object.assign({}, ja.dades, { tenda: tendaOf(i), passat: dpJo() }); ja.actualitzat = Date.now(); items[ja.id] = ja; pending[ja.id] = JSON.parse(JSON.stringify(ja)); }
     else {
-      create(t, i.text, { estat: 1, seccio: i.seccio, notes: i.notes, dades: { tenda: tendaOf(i) } });
+      create(t, i.text, { estat: 1, seccio: i.seccio, notes: i.notes, dades: { tenda: tendaOf(i), passat: dpJo() } });
     }
-    i.estat = 0; i.actualitzat = Date.now(); items[i.id] = i; pending[i.id] = JSON.parse(JSON.stringify(i));
+    i.estat = 0; sensePassat(i); i.actualitzat = Date.now(); items[i.id] = i; pending[i.id] = JSON.parse(JSON.stringify(i));
   }
   ui.pas = {}; persist(); later(); go('compra/' + s);
 }
@@ -407,7 +411,7 @@ function shopAdd(s) {
   if (ui.grup && !secs.includes(ui.grup)) ui.grup = '';
   const inSec = i => !ui.grup || (i.seccio || 'Altres') === ui.grup;
   h += '<div class="tabs"><button class="' + (!ui.grup ? 'act' : '') + '" onclick="ui.grup=\'\';render()">Tots els tipus</button>' + secs.map(x => '<button class="' + (ui.grup === x ? 'act' : '') + '" data-g="' + esc(x) + '" onclick="ui.grup=this.dataset.g;render()">' + esc(x) + '</button>').join('') + '</div>';
-  const row = i => '<div class="row ' + (i.estat ? 'on' : '') + '" onclick="toggleNeed(\'' + i.id + '\',\'' + pq.tenda + '\')"><div class="chk">' + (i.estat ? '✓' : '') + '</div><div class="t"><div>' + esc(i.text) + '</div>' + (tendaOf(i) ? '<div class="sub">' + esc(tendaOf(i)) + '</div>' : '') + '</div><button class="icon" style="font-size:16px;color:var(--mut)" onclick="event.stopPropagation();go(\'edit/' + i.id + '\')">✎</button></div>';
+  const row = i => '<div class="row ' + (i.estat ? 'on' : '') + '" onclick="toggleNeed(\'' + i.id + '\',\'' + pq.tenda + '\')"><div class="chk">' + (i.estat ? '✓' : '') + '</div><div class="t"><div>' + esc(i.text) + '</div>' + (tendaOf(i) ? '<div class="sub">' + esc(tendaOf(i)) + '</div>' : '') + passatDe(i) + '</div><button class="icon" style="font-size:16px;color:var(--mut)" onclick="event.stopPropagation();go(\'edit/' + i.id + '\')">✎</button></div>';
   if (mode === 'lupa') {
     h += '<div class="add"><input id="q" type="search" placeholder="🔍 Què vols afegir?" value="' + esc(ui.q) + '" oninput="ui.q=this.value;ui.showNew=false;render(true)" autocomplete="off" autofocus></div>' + (pq.tenda ? '<p class="mut">🏪 Tenda: <b>' + pq.tenda + '</b> (ho has escrit al nom)</p>' : '');
     if (!q && !ui.grup) return h + '<p class="mut">Escriu el nom d\'un producte o tria un tipus. Si no existeix, el podràs crear.</p>';
@@ -433,7 +437,7 @@ function newForm(s, none) {
     '<label>Secció</label><select id="n_sec">' + selOpts(SECS, ui.grup && SECS.includes(ui.grup) ? ui.grup : 'Altres') + '</select>' +
     '<button class="btn wide" onclick="newProduct(\'' + s + '\')">Crear i afegir a la llista</button></div>';
 }
-function toggleNeed(id, tenda) { const i = items[id]; i.estat = i.estat ? 0 : 1; if (i.estat && tenda) i.dades = Object.assign({}, i.dades, { tenda }); save(i); }
+function toggleNeed(id, tenda) { const i = items[id]; i.estat = i.estat ? 0 : 1; if (!i.estat) sensePassat(i); if (i.estat && tenda) i.dades = Object.assign({}, i.dades, { tenda }); save(i); }
 function newProduct(s) {
   const tenda = $('#n_tenda').value;
   create(s, llegeixTenda(ui.q).nom, { estat: 1, seccio: $('#n_sec').value, dades: { tenda } });
@@ -447,18 +451,18 @@ function shopList(s) {
   h += '<p class="mut">' + list.length + ' per comprar. Toca ✕ per llevar-lo, o el nom per canviar la tenda.</p>';
   for (const t of [...tendes(), '']) {
     const arr = list.filter(i => tendaOf(i) === t); if (!arr.length) continue;
-    h += '<h2>' + (t || 'Qualsevol tenda') + '</h2>' + arr.map(i => '<div class="row ' + (i.estat === 2 ? 'done' : '') + '"><div class="t" onclick="go(\'edit/' + i.id + '\')"><div>' + esc(i.text) + '</div>' + (i.notes ? '<div class="sub">' + esc(i.notes.slice(0, 80)) + '</div>' : '') + '</div><button class="icon" style="color:var(--mut);font-size:18px" onclick="unNeed(\'' + i.id + '\')">✕</button></div>').join('');
+    h += '<h2>' + (t || 'Qualsevol tenda') + '</h2>' + arr.map(i => '<div class="row ' + (i.estat === 2 ? 'done' : '') + '"><div class="t" onclick="go(\'edit/' + i.id + '\')"><div>' + esc(i.text) + '</div>' + (i.notes ? '<div class="sub">' + esc(i.notes.slice(0, 80)) + '</div>' : '') + passatDe(i) + '</div><button class="icon" style="color:var(--mut);font-size:18px" onclick="unNeed(\'' + i.id + '\')">✕</button></div>').join('');
   }
   return h;
 }
-function unNeed(id) { const i = items[id]; i.estat = 0; save(i); }
+function unNeed(id) { const i = items[id]; i.estat = 0; sensePassat(i); save(i); }
 
 function shopStore(s, tenda) {
   const list = pend(s).filter(i => tendaOf(i) === tenda);
   const any = pend(s).filter(i => !tendaOf(i));
   const got = list.concat(any).filter(i => i.estat === 2).length;
   let h = header(tenda + ' · ' + SHOPS[s], 'compra/' + s) + fiCompraBox();
-  const rows = arr => bySec(arr).map(([sec, a]) => { a.sort((x, y) => x.estat - y.estat); return '<h2>' + esc(sec) + '</h2>' + a.map(i => '<div class="row ' + (i.estat === 2 ? 'on done' : '') + '" onclick="toggleCart(\'' + i.id + '\')"><div class="chk">' + (i.estat === 2 ? '✓' : '') + '</div><div class="t"><div>' + esc(i.text) + '</div>' + (i.notes ? '<div class="sub">' + esc(i.notes.slice(0, 80)) + '</div>' : '') + '</div></div>').join(''); }).join('');
+  const rows = arr => bySec(arr).map(([sec, a]) => { a.sort((x, y) => x.estat - y.estat); return '<h2>' + esc(sec) + '</h2>' + a.map(i => '<div class="row ' + (i.estat === 2 ? 'on done' : '') + '" onclick="toggleCart(\'' + i.id + '\')"><div class="chk">' + (i.estat === 2 ? '✓' : '') + '</div><div class="t"><div>' + esc(i.text) + '</div>' + (i.notes ? '<div class="sub">' + esc(i.notes.slice(0, 80)) + '</div>' : '') + passatDe(i) + '</div></div>').join(''); }).join('');
   if (!list.length && !any.length) return h + '<div class="empty">No hi ha res per comprar a ' + esc(tenda) + '.</div>';
   h += '<p class="mut">' + got + ' de ' + (list.length + any.length) + ' al carro</p><div class="store">' + rows(list) + '</div>';
   if (any.length) h += '<h2 style="margin-top:30px;color:var(--fg)">També a qualsevol tenda</h2><div class="store">' + rows(any) + '</div>';
@@ -467,7 +471,7 @@ function shopStore(s, tenda) {
 }
 function toggleCart(id) { const i = items[id]; i.estat = i.estat === 2 ? 1 : 2; save(i); }
 function finishShop(s, tenda) {
-  all(s).filter(i => i.estat === 2).forEach(i => { i.estat = 0; i.actualitzat = Date.now(); items[i.id] = i; pending[i.id] = JSON.parse(JSON.stringify(i)); });
+  all(s).filter(i => i.estat === 2).forEach(i => { i.estat = 0; sensePassat(i); i.actualitzat = Date.now(); items[i.id] = i; pending[i.id] = JSON.parse(JSON.stringify(i)); });
   // En acabar, pregunta si es vol apuntar a Despeses (la tenda ja va posada; es pot saltar).
   if (tenda) ui.fc = { s, tenda, import: '', paga: dpJo() || DP_GENT[0], tipus: '' };
   persist(); render(); later();
