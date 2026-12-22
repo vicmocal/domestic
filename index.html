@@ -1015,7 +1015,7 @@ function privat() {
   if (pv.grups) {
     const s = pvTria();
     return t + (pv.msg ? '<p class="mut">' + esc(pv.msg) + '</p>' : '') +
-      (pv.grups.desa ? '<div class="duo" style="margin-bottom:10px"><button class="btn" onclick="pvTria1(1)">📷 Fer una foto</button><button class="btn sec" onclick="pvTria1(0)">Triar fitxer</button></div>' : '') +
+      (pv.grups.desa ? '<div class="duo" style="margin-bottom:10px"><button class="btn" onclick="pvTria1(1)">📷 Fer una foto</button><button class="btn sec" onclick="pvTria1(0)">Triar fitxer</button></div>' : '<p class="mut">📷 Per a fer fotos falta publicar el script nou: a script.google.com, <b>Implementa › Gestiona les implementacions › llapis › Versió nova › Implementa</b>. Després torna a entrar ací.</p>') +
       '<input id="pv_q" type="search" placeholder="Buscar un document" value="' + esc(pv.q) + '" oninput="pv.q=this.value;$(\'#pv_l\').innerHTML=pvDocs()">' +
       (s.qui.length ? '<div class="duo pvq">' + s.qui.map(q => '<button class="btn' + (q.k === pv.qui ? '' : ' sec') + '" data-k="' + esc(q.k) + '" onclick="pv.qui=this.dataset.k;pv.q=\'\';render()">' + esc(q.nom) + '</button>').join('') + '</div>' : '') +
       '<div class="tabs" style="margin-top:10px">' + s.tabs.map(g => '<button class="' + (g.k === s.tab ? 'act' : '') + '" onclick="pv.tab=' + g.k + ';pv.q=\'\';render()">' + esc(g.nom) + ' · ' + g.n + '</button>').join('') + '</div>' +
