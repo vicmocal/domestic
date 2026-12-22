@@ -11,7 +11,7 @@
  * Perquè l'app llija el text de les fotos: Serveis (+) > Drive API > Afig. Sense això també
  * guarda les fotos, però la fitxa s'ha d'omplir a mà.
  *
- * IMPORTANT: el repositori és públic. No hi puges mai GRUPS omplit.
+ * IMPORTANT: el repositori és públic. No hi puges mai GRUPS ni FULLS omplits.
  *
  * Cada carpeta és l'enllaç de Drive entre cometes, o bé:
  *   { c: 'enllaç', solta: true }   només els documents solts, sense subcarpetes
@@ -21,12 +21,16 @@
  * DESCRIPCIONS (opcional) és l'enllaç a una carpeta privada amb fitxers .txt. Cada línia és
  * "id o enllaç del document | descripció curta". Si un document es repetix, val el fitxer més
  * nou. La descripció que escrigues als detalls d'un document al Drive passa davant de totes.
+ *
+ * FULLS (opcional) són pestanyes d'un full de càlcul teu que l'app mostra, només en els aparells
+ * connectats a este script. Només es lligen: { clau: 'mora' o 'cb', nom, ic, llibre: 'enllaç', pestanya }
  */
 var DESCRIPCIONS = '';
 var GRUPS = [
   { nom: 'Metges', carpetes: [], fitxers: [] },
   { nom: 'Escola', carpetes: [], fitxers: [] }
 ];
+var FULLS = [];
 
 function configurar() {
   var props = PropertiesService.getScriptProperties();
@@ -40,6 +44,7 @@ function configurar() {
     var n = g.carpetes.reduce(function (s, c) { return s + c.fitxers.length; }, 0);
     Logger.log(g.nom + ': ' + n + ' documents, ' + amb + ' amb descripció' + (g.errors ? ', ' + g.errors + ' carpetes o documents que no s\'han pogut obrir' : ''));
   });
+  FULLS.forEach(function (f) { Logger.log(f.nom + ': ' + pestanya_(f.clau).files.length + ' files'); });
   Logger.log(lector_() ? 'Lector de fotos: activat' : 'Lector de fotos: NO activat. Prem el + de Serveis, tria Drive API i prem Afig.');
   Logger.log('Clau privada: ' + clau);
 }
@@ -99,6 +104,18 @@ function llista_() {
     if (solts.length) eixida.push({ nom: 'Documents solts', url: '', fitxers: solts });
     return { nom: g.nom, errors: errors, carpetes: eixida.filter(function (d) { return d.fitxers.length || d.nom.indexOf(' › ') < 0; }) };
   });
+}
+
+// Torna sencera una pestanya de FULLS, i cap altra. No escriu mai res.
+function pestanya_(clau) {
+  var f = FULLS.filter(function (x) { return x.clau === clau; })[0];
+  if (!f) return { ok: false, error: 'full' };
+  var llibre = SpreadsheetApp.openById(id_(f.llibre)), zona = llibre.getSpreadsheetTimeZone();
+  var files = llibre.getSheetByName(f.pestanya).getDataRange().getValues().map(function (fila) {
+    return fila.map(function (v) { return v instanceof Date ? Utilities.formatDate(v, zona, 'yyyy-MM-dd') : v; });
+  });
+  while (files.length && files[files.length - 1].every(function (v) { return v === ''; })) files.pop();
+  return { ok: true, files: files };
 }
 
 function lector_() { return typeof Drive !== 'undefined' && !!Drive.Files; }
@@ -167,8 +184,10 @@ function doPost(e) {
   var clau = PropertiesService.getScriptProperties().getProperty('CLAU');
   if (!clau || !cos || cos.key !== clau) return resposta_({ ok: false, error: 'clau' });
   try {
+    if (cos.accio === 'full') return resposta_(pestanya_(cos.clau));
     if (cos.accio === 'llig') return resposta_(llig_(cos));
     if (cos.accio === 'guarda') return resposta_(guarda_(cos));
   } catch (err) { return resposta_({ ok: false, error: String(err && err.message || err).slice(0, 200) }); }
-  return resposta_({ ok: true, grups: llista_(), desa: true, lector: lector_() });
+  return resposta_({ ok: true, grups: llista_(), desa: true, lector: lector_(),
+    fulls: FULLS.map(function (f) { return { clau: f.clau, nom: f.nom, ic: f.ic }; }) });
 }
