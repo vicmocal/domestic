@@ -80,7 +80,7 @@ function mon(fulls) {
   const G = {
     SpreadsheetApp: { openById: () => llibre, flush() {}, CopyPasteType: { PASTE_FORMAT: 'f' } }, PropertiesService: { getScriptProperties: () => props },
     LockService: { getScriptLock: () => ({ tryLock: () => !w.agafat, releaseLock() {} }) }, UrlFetchApp: { fetch: post }, Logger: { log: t => w.log.push(t) },
-    ScriptApp: { getProjectTriggers: () => w.trig.slice(), deleteTrigger: t => w.trig.splice(w.trig.indexOf(t), 1), newTrigger: nou },
+    ScriptApp: { AuthMode: {}, requireAllScopes() {}, getProjectTriggers: () => w.trig.slice(), deleteTrigger: t => w.trig.splice(w.trig.indexOf(t), 1), newTrigger: nou },
     Utilities: { base64Encode: b => b.toString('base64'), computeDigest: (_, s) => crypto.createHash('md5').update(s).digest(), DigestAlgorithm: {}, Charset: {}, formatDate: iso, parseDate: D }
   };
   const codi = fs.readFileSync(path.join(arrel, 'Vista.gs'), 'utf8')

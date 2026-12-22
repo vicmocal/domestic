@@ -17,6 +17,8 @@ var VISTA_MAX = 45000; // una cel·la del full de dades no admet més de 50.000 
 // ---------- Activadors ----------
 /** Es pot repetir: torna a posar els activadors sense duplicar-los i fa una còpia nova. Un error seu no para qui la crida. */
 function activarVista() {
+  // Si en acceptar els permisos no es van marcar totes les caselles, para ací i torna a obrir la finestra de Google.
+  ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL);
   try {
     if (!VISTA_LLIBRE || !VISTA_APP || !VISTA_CLAU) throw new Error('falten dades al principi de la part «Vista»');
     var llibre = SpreadsheetApp.openById(VISTA_LLIBRE);
