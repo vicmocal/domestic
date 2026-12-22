@@ -1003,12 +1003,15 @@ function privat() {
     '<button class="btn wide" onclick="pvActiva()"' + dis + '>' + (pv.treballant ? 'Activant…' : 'Activar amb la meua empremta') + '</button>';
 }
 
-// ---------- Fitxes (Vehicles) ----------
+// ---------- Fitxes (Cases i Vehicles) ----------
 // Una fitxa és un item de la llista k; els seus elements són items de la llista k + '-el', amb
 // dades.fitxa = id de la fitxa i seccio = un dels apartats de FX_SECS (o de FITXES[k].secs). Obert, sense empremta.
 // Les dades (matrícules, pòlisses…) són només al full compartit, mai en aquest codi.
-const FITXES = { vehicles: { t: 'Vehicles', ic: '🚗', un: 'vehicle', exemple: 'ITV, assegurança…' } };
 const FX_SECS = ['Venciments', 'Tasques', 'Dades', 'Documents', 'Historial'];
+const FITXES = {
+  cases: { t: 'Cases', ic: '🏠', un: 'casa', fem: true, exemple: 'IBI, assegurança…', secs: FX_SECS.concat('Contactes') },
+  vehicles: { t: 'Vehicles', ic: '🚗', un: 'vehicle', exemple: 'ITV, assegurança…' }
+};
 const FX_CADA = [['', 'No es repetix'], ['1', 'Cada mes'], ['3', 'Cada 3 mesos'], ['6', 'Cada 6 mesos'], ['12', 'Cada any'], ['24', 'Cada 2 anys'], ['48', 'Cada 4 anys']];
 const FX_AVIS = 30; // dies abans d'un venciment en què ja avisa
 const fitxesDe = l => Object.keys(FITXES).find(k => l === k || l === k + '-el');
@@ -1041,7 +1044,7 @@ function fitxes(k) {
     return '<button class="tile" onclick="go(\'fitxa/' + x.id + '\')"><span>' + esc((x.dades || {}).icona || F.ic) + '</span><div>' + esc(x.text) + (p ? '<br><small><i class="dot" style="background:' + fxColor(fxDies(p.dades.data)) + '"></i>' + esc(p.text) + ' ' + fxQuan(fxDies(p.dades.data)) + '</small>' : '') + '</div></button>';
   }).join('') + '</div>' + (ls.length ? '' : '<div class="empty">Encara no hi ha cap ' + F.un + '.</div>') +
     (v.length ? '<h2>Pròxims venciments</h2>' + v.map(e => fxFilaVenc(e, true)).join('') : '') +
-    '<div class="add" style="margin-top:20px"><input id="nou" placeholder="Afegir un ' + F.un + '…" onkeydown="if(event.key===\'Enter\')fxNova(\'' + k + '\')"><button class="btn" onclick="fxNova(\'' + k + '\')">+</button></div>';
+    '<div class="add" style="margin-top:20px"><input id="nou" placeholder="Afegir ' + (F.fem ? 'una ' : 'un ') + F.un + '…" onkeydown="if(event.key===\'Enter\')fxNova(\'' + k + '\')"><button class="btn" onclick="fxNova(\'' + k + '\')">+</button></div>';
 }
 function fxNova(k) { const v = $('#nou').value.trim(); if (v) go('fitxa/' + create(k, v).id); }
 function fitxa(id) {
