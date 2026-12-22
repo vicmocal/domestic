@@ -71,6 +71,9 @@ label{display:block;font-size:13px;color:var(--mut);margin:14px 0 6px}
 .mut{color:var(--mut);font-size:14px}
 .row.pvf{color:var(--fg);text-decoration:none}
 .pvd{margin-left:18px}
+.pvq{margin-top:10px}
+.pvp{background:var(--soft);border-radius:12px;padding:10px 12px;margin:4px 0 10px}
+.pvp .row:last-child{border-bottom:0}
 .tile.ample{grid-column:span 2;min-height:72px}
 .logo.logo-gen{display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:14px}
 .logo{width:32px;height:32px;border-radius:8px;background:#fff;object-fit:contain;display:block}
@@ -665,7 +668,7 @@ function privada(sec) {
 // No passa pel full compartit: cada persona té el seu script (apps-script/Privat.gs) al seu
 // compte de Google. L'adreça i la clau es guarden només en aquest aparell, i la llista de
 // documents només en memòria mentre la secció està oberta. Mai no va a `items`.
-const PV_NOU = () => ({ url: '', key: '', cred: '', grups: null, tab: 0, q: '', obert: {}, msg: '', treballant: false });
+const PV_NOU = () => ({ url: '', key: '', cred: '', grups: null, tab: 0, qui: null, q: '', obert: {}, msg: '', treballant: false });
 let pv = PV_NOU(), pvAmagat = 0;
 function pvTanca() { if (pv.grups || pv.treballant) pv = PV_NOU(); }
 document.addEventListener('visibilitychange', () => {
@@ -714,30 +717,102 @@ function pvLleva() {
 }
 const pvUrl = u => /^https:\/\/(drive|docs)\.google\.com\//.test(u || '') ? esc(u) : '';
 const pvIcona = t => /^image\//.test(t) ? '🖼️' : /pdf/.test(t) ? '📕' : /spreadsheet|sheet/.test(t) ? '📊' : '📄';
-function pvFitxer(f, cami) {
-  const d = f.data ? new Date(f.data).toLocaleDateString('ca-ES') : '', u = pvUrl(f.url);
-  return '<a class="row pvf"' + (u ? ' href="' + u + '" target="_blank" rel="noopener"' : '') + '><span>' + pvIcona(f.tipus || '') + '</span><div class="t"><div>' + esc(f.nom) + '</div><div class="sub">' + esc([cami, d].filter(Boolean).join(' · ')) + '</div></div></a>';
+// Ordre dels documents: es dedueix dels noms de carpetes i fitxers, sense tocar res al Drive.
+// - De qui és: un nom d'una sola paraula que es repeteix com a carpeta («Notes › Pau», «Pau»).
+// - Tema: el nom de la carpeta sense la persona ni el grup («Metges › Vista Pau» = «Vista»).
+// - Data: la que porta el nom del fitxer (2030-05-31, 31_5_30, 310530, 31mai30...); si no, la de Drive.
+const PV_MESOS = { gen: 1, ene: 1, feb: 2, mar: 3, abr: 4, mai: 5, may: 5, jun: 6, jul: 7, ago: 8, set: 9, sep: 9, oct: 10, nov: 11, des: 12, dic: 12 };
+const pvParaules = t => normT(t).split(/[^a-z0-9]+/).filter(Boolean);
+const pvCurs = d => { const a = d.getMonth() >= 8 ? d.getFullYear() : d.getFullYear() - 1; return a + '-' + String(a + 1).slice(2); };
+function pvData(nom, drive) {
+  const n = normT(nom), fet = (a, m, d) => {
+    a = +a; m = +m; a = a < 100 ? 2000 + a : a;
+    const x = new Date(a, m - 1, +(d || 1));
+    return a > 2009 && a < 2100 && x.getMonth() === m - 1 && x.getDate() === +(d || 1) ? { t: x.getTime(), dia: !!d, nom: true, curs: pvCurs(x) } : null;
+  };
+  let m, r;
+  if ((m = /^(20\d\d)-(\d\d)(?:-(\d\d))?(?!\d)/.exec(n)) && (r = fet(m[1], m[2], m[3]))) return r;
+  if ((m = /(?:^|\D)(20\d\d)(\d\d)(\d\d)/.exec(n)) && (r = fet(m[1], m[2], m[3]))) return r;
+  if ((m = /(?:^|\D)(\d{1,2})[_\-\/.](\d{1,2})[_\-\/.]((?:20)?\d\d)(?!\d)/.exec(n)) && (r = fet(m[3], m[2], m[1]))) return r;
+  if ((m = /(?:^|\D)(\d\d)(\d\d)(\d\d)(?!\d)/.exec(n)) && (r = fet(m[3], m[2], m[1]))) return r;
+  const re = /(?:^|[^a-z0-9])(\d{1,2})?[ _]?(gen|ene|feb|mar|abr|mai|may|jun|jul|ago|set|sep|oct|nov|des|dic)[a-z]*[ _\-]*((?:20)?\d\d)(?!\d)/g;
+  while ((m = re.exec(n))) if ((r = fet(m[3], PV_MESOS[m[2]], m[1]))) return r;
+  const x = new Date(drive || 0); r = { t: x.getTime(), dia: true, nom: false, curs: drive ? pvCurs(x) : '' };
+  if ((m = /(?:^|\D)(?:20)?(\d\d)[_\-\/](?:20)?(\d\d)(?!\d)/.exec(n)) && +m[2] === +m[1] + 1) r.curs = '20' + m[1] + '-' + m[2];
+  return r;
+}
+function pvOrdena(grups) {
+  const vist = {}, noms = {};
+  grups.forEach(g => g.carpetes.forEach(c => {
+    const u = c.nom.split(' › ').pop().trim(), k = normT(u);
+    if (/^[a-z]{2,}$/.test(k)) { (vist[k] = vist[k] || new Set()).add(c.url || c.nom); noms[k] = u; }
+  }));
+  const qui = Object.keys(vist).filter(k => vist[k].size > 1).sort();
+  const de = t => { const p = pvParaules(t); return qui.filter(k => p.includes(k)); };
+  const docs = [], links = [];
+  grups.forEach((g, gi) => g.carpetes.forEach(c => {
+    const parts = c.nom.split(' › ').filter((p, i) => i || normT(p) !== normT(g.nom))
+      .map(p => de(p).length ? p.split(/\s+/).filter(w => !qui.includes(normT(w))).join(' ').replace(/^(i|y)( |$)|(^| )(i|y)$/i, '').trim() : p).filter(Boolean);
+    const tema = (c.url && parts.join(' › ')) || 'General', T = tema[0].toUpperCase() + tema.slice(1), dc = de(c.nom);
+    if (!c.fitxers.length) { if (c.url) links.push({ g: gi, qui: dc.length === 1 ? dc[0] : '', tema: T, url: c.url }); return; }
+    c.fitxers.forEach(f => { const df = de(f.nom), d = df.length ? df : dc; docs.push({ f, g: gi, qui: d.length === 1 ? d[0] : '', tema: T, cami: c.nom, url: c.url, d: pvData(f.nom, f.data) }); });
+  }));
+  // Un document solt o guardat en un altre grup, però que porta el nom d'un tema («vista 5mai30»), va amb el seu tema.
+  const temes = {};
+  docs.forEach(x => { const k = normT(x.tema); if (/^[a-z]{6,}$/.test(k) && k !== 'general') temes[k.slice(0, 6)] = { g: x.g, tema: x.tema }; });
+  docs.forEach(x => {
+    if (x.tema !== 'General' && pvParaules(x.tema).length === 1) return;
+    const w = pvParaules(x.f.nom).find(w => w.length > 5 && temes[w.slice(0, 6)]), t = w && temes[w.slice(0, 6)];
+    if (t && (t.g !== x.g || x.tema === 'General')) { x.g = t.g; x.tema = t.tema; }
+  });
+  docs.sort((a, b) => b.d.t - a.d.t);
+  return { qui: qui.map(k => ({ k, nom: noms[k] })), docs, links };
+}
+const pvO = () => pv.o && pv.o.de === pv.grups ? pv.o : (pv.o = Object.assign(pvOrdena(pv.grups), { de: pv.grups }));
+function pvFitxer(x, cami) {
+  const d = !x.d.t ? '' : x.d.dia ? new Date(x.d.t).toLocaleDateString('ca-ES') : new Date(x.d.t).toLocaleDateString('ca-ES', { month: 'long', year: 'numeric' }), u = pvUrl(x.f.url);
+  const nom = x.f.nom.replace(/\.(pdf|jpe?g|png|heic|docx?|xlsx?|odt)$/i, '').replace(/^20\d\d-\d\d(-\d\d)? +/, '');
+  return '<a class="row pvf"' + (u ? ' href="' + u + '" target="_blank" rel="noopener"' : '') + '><span>' + pvIcona(x.f.tipus || '') + '</span><div class="t"><div>' + esc(nom) + '</div><div class="sub">' + esc([cami, d && (x.d.nom ? d : 'guardat ' + d)].filter(Boolean).join(' · ')) + '</div></div></a>';
+}
+// Pestanyes: persona triada (o «Comuns») i grups que tenen documents d'eixa persona.
+function pvTria() {
+  const o = pvO(), qui = o.qui.slice();
+  if (qui.length && o.docs.concat(o.links).some(x => !x.qui)) qui.push({ k: '', nom: 'Comuns' });
+  if (pv.qui == null || !qui.some(q => q.k === pv.qui)) pv.qui = qui.length ? qui[0].k : '';
+  const meu = x => !o.qui.length || x.qui === pv.qui, docs = o.docs.filter(meu), links = o.links.filter(meu);
+  const tabs = pv.grups.map((g, k) => ({ k, nom: g.nom, n: docs.filter(x => x.g === k).length })).filter(t => t.n || links.some(l => l.g === t.k));
+  const tab = tabs.some(t => t.k === pv.tab) ? pv.tab : tabs.length ? tabs[0].k : 0;
+  return { qui, tabs, tab, docs, links };
 }
 function pvDocs() {
-  const q = normT(pv.q), g = pv.grups[pv.tab];
-  if (q) {
-    const res = [];
-    pv.grups.forEach(x => x.carpetes.forEach(c => c.fitxers.forEach(f => { if (q.split(' ').every(w => normT(c.nom + ' ' + f.nom).includes(w))) res.push(pvFitxer(f, c.nom)); })));
-    return res.join('') || '<div class="empty">No s\'ha trobat cap document.</div>';
-  }
-  if (!g || !g.carpetes.length) return '<div class="empty">Ací encara no hi ha documents.</div>';
-  return (g.errors ? '<p class="mut">Hi ha ' + g.errors + ' carpetes o documents que no s\'han pogut obrir.</p>' : '') + g.carpetes.map((c, k) => {
-    const id = pv.tab + '-' + k, u = pvUrl(c.url);
-    if (!c.fitxers.length) return u ? '<a class="row pvf" href="' + u + '" target="_blank" rel="noopener"><span>📁</span><div class="t"><div>' + esc(c.nom) + '</div><div class="sub">Obrir la carpeta al Drive</div></div></a>' : '';
-    return '<div class="row" onclick="pv.obert[\'' + id + '\']=!pv.obert[\'' + id + '\'];render()"><span>' + (pv.obert[id] ? '📂' : '📁') + '</span><div class="t"><div>' + esc(c.nom) + '</div></div><span class="mut">' + c.fitxers.length + '</span></div>' +
-      (pv.obert[id] ? '<div class="pvd">' + c.fitxers.map(f => pvFitxer(f, '')).join('') + (u ? '<a class="row pvf mut" href="' + u + '" target="_blank" rel="noopener">Obrir la carpeta al Drive</a>' : '') + '</div>' : '');
-  }).join('');
+  const q = normT(pv.q);
+  if (q) return pvO().docs.filter(x => { const t = normT(x.cami + ' ' + x.tema + ' ' + x.f.nom); return q.split(/\s+/).every(w => t.includes(w)); }).map(x => pvFitxer(x, x.tema)).join('') || '<div class="empty">No s\'ha trobat cap document.</div>';
+  const s = pvTria(), docs = s.docs.filter(x => x.g === s.tab), links = s.links.filter(x => x.g === s.tab), perCurs = LS.get('pv_vista', '') === 'curs';
+  const errors = pv.grups.reduce((n, g) => n + (g.errors || 0), 0), hui = new Date().setHours(0, 0, 0, 0);
+  const prox = docs.filter(x => x.d.nom && x.d.dia && x.d.t >= hui).reverse();
+  if (!docs.length && !links.length) return '<div class="empty">Ací encara no hi ha documents.</div>';
+  const m = new Map();
+  docs.forEach(x => { const k = perCurs ? (x.d.curs ? 'Curs ' + x.d.curs : 'Sense data') : x.tema; if (!m.has(k)) m.set(k, []); m.get(k).push(x); });
+  const claus = [...m.keys()].sort(perCurs ? (a, b) => b.localeCompare(a) : (a, b) => (a === 'General') - (b === 'General') || a.localeCompare(b, 'ca'));
+  return (errors ? '<p class="mut">Hi ha ' + errors + ' carpetes o documents que no s\'han pogut obrir.</p>' : '') +
+    (prox.length ? '<div class="pvp"><b>📅 Pròximament</b>' + prox.map(x => pvFitxer(x, '')).join('') + '</div>' : '') +
+    '<div class="chips" style="margin:2px 0 6px"><button class="' + (perCurs ? '' : 'act') + '" onclick="LS.set(\'pv_vista\',\'\');render()">Per temes</button><button class="' + (perCurs ? 'act' : '') + '" onclick="LS.set(\'pv_vista\',\'curs\');render()">Per cursos</button></div>' +
+    claus.map(k => {
+      const id = [pv.qui, s.tab, k].join('|'), ob = pv.obert[id], ds = m.get(k), urls = perCurs ? [] : [...new Set(ds.map(x => x.url))].filter(pvUrl);
+      return '<div class="row" data-id="' + esc(id) + '" onclick="const i=this.dataset.id;pv.obert[i]=!pv.obert[i];render()"><span>' + (ob ? '📂' : '📁') + '</span><div class="t"><div>' + esc(k) + '</div></div><span class="mut">' + ds.length + '</span></div>' +
+        (ob ? '<div class="pvd">' + ds.map(x => pvFitxer(x, perCurs ? x.tema : '')).join('') + urls.map(u => '<a class="row pvf mut" href="' + pvUrl(u) + '" target="_blank" rel="noopener">Obrir la carpeta al Drive</a>').join('') + '</div>' : '');
+    }).join('') +
+    links.filter(l => pvUrl(l.url)).map(l => '<a class="row pvf" href="' + pvUrl(l.url) + '" target="_blank" rel="noopener"><span>📁</span><div class="t"><div>' + esc(l.tema) + '</div><div class="sub">Obrir la carpeta al Drive</div></div></a>').join('');
 }
 function privat() {
   const t = header('Metges i escola', ''), msg = pv.msg ? '<p class="mut" style="color:var(--warn)">' + esc(pv.msg) + '</p>' : '';
-  if (pv.grups) return t + '<input id="pv_q" type="search" placeholder="Buscar un document" value="' + esc(pv.q) + '" oninput="pv.q=this.value;$(\'#pv_l\').innerHTML=pvDocs()">' +
-    '<div class="tabs" style="margin-top:10px">' + pv.grups.map((g, k) => '<button class="' + (k === pv.tab ? 'act' : '') + '" onclick="pv.tab=' + k + ';pv.q=\'\';render()">' + esc(g.nom) + '</button>').join('') + '</div>' +
-    '<div id="pv_l">' + pvDocs() + '</div><button class="btn del wide" onclick="pvLleva()">Llevar la secció d\'aquest aparell</button>';
+  if (pv.grups) {
+    const s = pvTria();
+    return t + '<input id="pv_q" type="search" placeholder="Buscar un document" value="' + esc(pv.q) + '" oninput="pv.q=this.value;$(\'#pv_l\').innerHTML=pvDocs()">' +
+      (s.qui.length ? '<div class="duo pvq">' + s.qui.map(q => '<button class="btn' + (q.k === pv.qui ? '' : ' sec') + '" data-k="' + esc(q.k) + '" onclick="pv.qui=this.dataset.k;pv.q=\'\';render()">' + esc(q.nom) + '</button>').join('') + '</div>' : '') +
+      '<div class="tabs" style="margin-top:10px">' + s.tabs.map(g => '<button class="' + (g.k === s.tab ? 'act' : '') + '" onclick="pv.tab=' + g.k + ';pv.q=\'\';render()">' + esc(g.nom) + ' · ' + g.n + '</button>').join('') + '</div>' +
+      '<div id="pv_l">' + pvDocs() + '</div><button class="btn del wide" onclick="pvLleva()">Llevar la secció d\'aquest aparell</button>';
+  }
   const dis = pv.treballant ? ' disabled' : '';
   if (LS.get('privat', null)) return t + '<div class="lock"><span>🔒</span><p class="mut">Només s\'obri amb la teua empremta.</p>' + msg + '<button class="btn wide" onclick="pvObri()"' + dis + '>' + (pv.treballant ? 'Obrint…' : 'Obrir') + '</button></div>';
   return t + '<div class="lock" style="padding:24px 0 8px"><span>🔒</span><p><b>Encara no està activada en aquest aparell</b></p><p class="mut">Cada persona connecta el seu Drive. L\'adreça i la clau es queden només en aquest mòbil: ningú més veu els teus documents des de l\'app.</p></div>' +
