@@ -12,7 +12,7 @@
  * Perquè l'app llija el text de les fotos: Serveis (+) > Drive API > Afig. Sense això també
  * guarda les fotos, però la fitxa s'ha d'omplir a mà.
  *
- * IMPORTANT: el repositori és públic. No hi puges mai GRUPS ni FULLS omplits.
+ * IMPORTANT: el repositori és públic. No hi puges mai GRUPS ni FULLS ni RENDA omplits.
  *
  * Cada carpeta és l'enllaç de Drive entre cometes, o bé:
  *   { c: 'enllaç', solta: true }   només els documents solts, sense subcarpetes
@@ -23,9 +23,12 @@
  * "id o enllaç del document | descripció curta". Si un document es repetix, val el fitxer més
  * nou. La descripció que escrigues als detalls d'un document al Drive passa davant de totes.
  *
+ * RENDA (opcional) és l'enllaç a la carpeta de la declaració de la renda, on van els tiquets.
+ *
  * FULLS (opcional) són pestanyes d'un full de càlcul teu que l'app mostra, només en els aparells
  * connectats a este script. Només es lligen: { clau: 'mora' o 'cb', nom, ic, llibre: 'enllaç', pestanya }
  */
+var RENDA = '';
 var DESCRIPCIONS = '';
 var GRUPS = [
   { nom: 'Metges', carpetes: [], fitxers: [] },
@@ -208,7 +211,12 @@ function despeses_(canvis) {
     (canvis || []).slice(0, 50).forEach(function (x) {
       if (!x || !/^[a-z0-9]{6,40}$/.test(x.id || '')) throw new Error('despesa sense id');
       var i = llig().map(function (r) { return String(r[4]); }).indexOf(x.id);
-      if (x.esborrat) { if (i >= 0) sh.deleteRow(i + 2); return; }
+      if (x.esborrat) {
+        if (i >= 0) sh.deleteRow(i + 2);
+        var rs = sh.getParent().getSheetByName('Renda'), k = rs ? rendaFiles_(rs).map(function (r) { return String(r[5]); }).indexOf(x.id) : -1;
+        if (k >= 0) rs.deleteRow(k + 2); // el tiquet es queda al Drive
+        return;
+      }
       if (!(x.import > 0) || !isFinite(x.import) || !/^\d{4}-\d\d-\d\d$/.test(x.data || '')) throw new Error('despesa incompleta');
       // L'apòstrof fa que el full ho guarde com a text, i no com a fórmula o data.
       var fila = [Utilities.parseDate(x.data, zona, 'yyyy-MM-dd'), Math.round(x.import * 100) / 100, "'" + String(x.text || '').replace(/\s+/g, ' ').trim().slice(0, 200), "'" + String(x.cat || '').trim().slice(0, 60), "'" + x.id];
@@ -223,6 +231,65 @@ function despeses_(canvis) {
       files.push({ id: String(r[4]), data: Utilities.formatDate(r[0], zona, 'yyyy-MM-dd'), import: r[1], text: String(r[2]), cat: String(r[3]) });
     });
     return { ok: true, despeses: files, mal: mal, url: sh.getParent().getUrl() };
+  } finally { pany.releaseLock(); }
+}
+
+// ---------- Declaració de la renda ----------
+// Despeses marcades per a la renda, personals o compartides. La llista va a la pestanya «Renda» del full
+// privat de despeses. Els tiquets, a la subcarpeta «Factures AAAA» de la carpeta RENDA (es crea si no hi és).
+// Mai esborra ni canvia cap document d'eixa carpeta.
+function rendaCarpeta_(any) {
+  var arrel = DriveApp.getFolderById(id_(RENDA)), nom = 'Factures ' + any, fs = arrel.getFoldersByName(nom);
+  while (fs.hasNext()) { var c = fs.next(); if (!c.isTrashed()) return c; }
+  return arrel.createFolder(nom);
+}
+
+function rendaFull_() {
+  var llibre = despesesFull_().getParent(), sh = llibre.getSheetByName('Renda');
+  if (sh) return sh;
+  sh = llibre.insertSheet('Renda', llibre.getSheets().length);
+  sh.getRange(1, 1, 1, 6).setValues([['Any', 'Data', 'Import', 'Concepte', 'Tiquets', 'id']]).setFontWeight('bold');
+  sh.setFrozenRows(1);
+  sh.getRange('B2:B').setNumberFormat('dd/mm/yyyy');
+  sh.getRange('C2:C').setNumberFormat('#,##0.00');
+  return sh;
+}
+
+function rendaFiles_(sh) { var n = sh.getLastRow() - 1; return n > 0 ? sh.getRange(2, 1, n, 6).getValues() : []; }
+function rendaEnllacos_(v) { return String(v || '').split(/\s+/).filter(String); }
+
+// Guarda el tiquet original. Si és un reintent (mateixa mida que un que ja té la despesa), no el repetix.
+function rendaTiquet_(m, foto, urls) {
+  var b = blob_(foto, 'tiquet'), mida = b.getBytes().length;
+  for (var i = 0; i < urls.length; i++) {
+    try { if (DriveApp.getFileById(id_(urls[i])).getSize() === mida) return urls; } catch (e) {}
+  }
+  var euros = m.import % 1 ? m.import.toFixed(2).replace('.', ',') : String(m.import);
+  var ext = foto.tipus === 'application/pdf' ? 'pdf' : foto.tipus === 'image/jpeg' ? 'jpg' : foto.tipus.split('/')[1].replace(/\W.*/, '');
+  b.setName(m.data + ' ' + net_(m.text, 100) + ' ' + euros + '€' + (urls.length ? ' (' + (urls.length + 1) + ')' : '') + '.' + ext);
+  return urls.concat(rendaCarpeta_(m.data.slice(0, 4)).createFile(b).getUrl());
+}
+
+// marca: { id, data, import, text }, amb foto (opcional): { tipus, dades }. lleva: id. Sense res, només torna la llista.
+function renda_(cos) {
+  if (!RENDA) return { ok: true, renda: false };
+  var pany = LockService.getUserLock();
+  pany.waitLock(20000);
+  try {
+    var sh = rendaFull_(), zona = sh.getParent().getSpreadsheetTimeZone(), m = cos.marca;
+    var on = function (id) { return rendaFiles_(sh).map(function (r) { return String(r[5]); }).indexOf(id); };
+    if (cos.lleva) { var j = on(String(cos.lleva)); if (j >= 0) sh.deleteRow(j + 2); }
+    if (m) {
+      if (!/^[a-z0-9]{6,40}$/.test(m.id || '') || !(m.import > 0) || !isFinite(m.import) || !/^\d{4}-\d\d-\d\d$/.test(m.data || '')) throw new Error('despesa incompleta');
+      var i = on(m.id), urls = i >= 0 ? rendaEnllacos_(rendaFiles_(sh)[i][4]) : [];
+      if (cos.foto) urls = rendaTiquet_(m, cos.foto, urls);
+      sh.getRange(i >= 0 ? i + 2 : sh.getLastRow() + 1, 1, 1, 6).setValues([[Number(m.data.slice(0, 4)), Utilities.parseDate(m.data, zona, 'yyyy-MM-dd'),
+        Math.round(m.import * 100) / 100, "'" + String(m.text || '').replace(/\s+/g, ' ').trim().slice(0, 200), "'" + urls.join('\n'), "'" + m.id]]);
+    }
+    SpreadsheetApp.flush();
+    return { ok: true, carpeta: DriveApp.getFolderById(id_(RENDA)).getUrl(), renda: rendaFiles_(sh).filter(function (r) { return r[5] && r[1] instanceof Date; }).map(function (r) {
+      return { id: String(r[5]), any: Number(r[0]), data: Utilities.formatDate(r[1], zona, 'yyyy-MM-dd'), import: Number(r[2]) || 0, text: String(r[3]), tiquets: rendaEnllacos_(r[4]) };
+    }) };
   } finally { pany.releaseLock(); }
 }
 
@@ -242,6 +309,7 @@ function doPost(e) {
     if (cos.accio === 'llig') return resposta_(llig_(cos));
     if (cos.accio === 'guarda') return resposta_(guarda_(cos));
     if (cos.accio === 'despeses') return resposta_(despeses_(cos.canvis));
+    if (cos.accio === 'renda') return resposta_(renda_(cos));
   } catch (err) { return resposta_({ ok: false, error: String(err && err.message || err).slice(0, 200) }); }
   return resposta_({ ok: true, grups: llista_(), desa: true, lector: lector_(),
     fulls: FULLS.map(function (f) { return { clau: f.clau, nom: f.nom, ic: f.ic }; }) });

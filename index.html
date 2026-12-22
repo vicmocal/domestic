@@ -859,7 +859,7 @@ function dpFila(i) {
   const d = i.dades, jo = dpJo(), e = dpEfecte(d, jo), pag = d.tipus === 'pagament';
   const dia = new Date(d.data + 'T12:00').toLocaleDateString('ca', { day: 'numeric', month: 'short' });
   const com = pag ? dpNom(d.paga) + ' ha pagat a ' + d.per.map(dpNom).join(' i ') : 'Paga ' + dpNom(d.paga) + ' · ' + (d.per.length > 1 ? 'compartida' : 'tota de ' + dpNom(d.per[0]));
-  return '<div class="row" onclick="go(\'despesa/' + i.id + '\')"><div class="t"><div>' + (pag ? '🤝 ' : '') + esc(i.text) + '</div><div class="sub">' + esc(dia + ' · ' + com) + '</div></div>' +
+  return '<div class="row" onclick="go(\'despesa/' + i.id + '\')"><div class="t"><div>' + (pag ? '🤝 ' : rdIds[i.id] ? '🧾 ' : '') + esc(i.text) + '</div><div class="sub">' + esc(dia + ' · ' + com) + '</div></div>' +
     '<div class="dpi"><div><b>' + dpEur(d.import) + '</b></div>' + (e ? '<div class="sub ' + (e > 0 ? 'pos">+' : 'neg">−') + dpEur(e) + '</div>' : '') + '</div></div>';
 }
 const dpTabs = p => '<div class="tabs"><button class="' + (p ? '' : 'act') + '" onclick="location.replace(\'#despeses\')">Compartides</button><button class="' + (p ? 'act' : '') + '" onclick="dppEntra()">🔒 Personals</button></div>';
@@ -876,7 +876,9 @@ function despeses() {
   if (files.length > max) h += '<button class="btn sec wide" onclick="ui.dpMes=' + (max + 100) + ';render()">Vore\'n més</button>';
   return h + '<p class="mut" style="margin-top:24px">Este mòbil és de ' + dpNom(jo) + '. <a href="#" onclick="dpSocJo(\'\');return false">Canviar</a></p>';
 }
-function dpNova() { go('despesa/nova'); setTimeout(() => { const e = $('#d_import'); if (e) e.focus(); }, 60); }
+// El cursor a l'import, si mentrestant no s'ha tocat ja un altre camp.
+function dpFocus() { setTimeout(() => { const e = $('#d_import'), a = document.activeElement; if (e && (!a || a === document.body)) e.focus(); }, 60); }
+function dpNova() { go('despesa/nova'); dpFocus(); }
 // El que s'està escrivint viu en ui.dp fins que es guarda o s'ix de la pantalla.
 function despesaForm(id) {
   const i = items[id], nou = id === 'nova' || id === 'saldar';
@@ -887,42 +889,49 @@ function despesaForm(id) {
     ui.dp = !nou ? { import: text(i.dades.import), text: i.text, paga: i.dades.paga, per: i.dades.per.slice(), data: i.dades.data, tipus: i.dades.tipus }
       : id === 'saldar' ? { import: text(x.n), text: 'Pagament', paga: x.de, per: [x.a], data: fxISO(new Date()), tipus: 'pagament' }
       : { import: '', text: '', paga: jo, per: DP_GENT.slice(), data: fxISO(new Date()) };
+    rdInici(ui.dp, id);
   }
-  const f = ui.dp, pag = f.tipus === 'pagament', bot = (on, clic, t) => '<button class="' + (on ? 'act' : '') + '" aria-pressed="' + on + '" onclick="' + clic + '">' + t + '</button>';
-  const camp = k => ' id="d_' + k + '" value="' + esc(f[k]) + '" oninput="ui.dp.' + k + '=this.value"';
+  const f = ui.dp, pag = f.tipus === 'pagament', bot = (on, clic, t) => '<button class="' + (on ? 'act' : '') + '" aria-pressed="' + on + '" onclick="' + clic + '"' + dis + '>' + t + '</button>';
+  const dis = f.treballant ? ' disabled' : '';
+  const camp = k => ' id="d_' + k + '" value="' + esc(f[k]) + '" oninput="ui.dp.' + k + '=this.value' + (k === 'data' ? ';rdAny()' : '') + '"' + dis;
   return header(pag ? 'Saldar comptes' : nou ? 'Despesa nova' : 'Editar despesa', 'despeses') +
     (pag ? '<p style="text-align:center;margin:0 0 10px"><b>' + dpNom(f.paga) + '</b> paga a <b>' + f.per.map(dpNom).join(' i ') + '</b></p>' : '') +
     '<input inputmode="decimal" placeholder="0,00 €" autocomplete="off" aria-label="Import en euros"' + camp('import') + '>' +
     (pag ? '' : '<label>Què és</label><input placeholder="Sopar, llum, farmàcia…" autocomplete="off"' + camp('text') + '>' +
       '<label>Qui paga</label><div class="tria">' + DP_GENT.map(k => bot(f.paga === k, 'dpPaga(\'' + k + '\')', dpNom(k))).join('') + '</div>' +
       '<label>De qui és la despesa</label><div class="tria">' + bot(f.per.length > 1, 'dpPer(\'\')', 'Compartida') + DP_GENT.filter(k => k !== f.paga).map(k => bot(f.per.length === 1 && f.per[0] === k, 'dpPer(\'' + k + '\')', 'Tota de ' + dpNom(k))).join('') + '</div>') +
-    '<label>Data</label><input type="date"' + camp('data') + '>' +
-    '<button class="btn wide" onclick="dpGuarda(\'' + id + '\')">Guardar</button>' + (nou ? '' : '<button class="btn del wide" onclick="delItem(\'' + id + '\')">Esborrar</button>');
+    '<label>Data</label><input type="date"' + camp('data') + '>' + (pag ? '' : rdCamp(f)) +
+    '<button class="btn wide" onclick="dpGuarda(\'' + id + '\')"' + dis + '>' + (f.treballant ? esc(f.treballant) : 'Guardar') + '</button>' + (nou ? '' : '<button class="btn del wide" onclick="delItem(\'' + id + '\')"' + dis + '>Esborrar</button>');
 }
+// Torna arrere; si no hi ha on tornar (la pàgina s'ha recarregat en el formulari), va a la llista.
+function dpEnrere(ruta, encara) { history.back(); setTimeout(() => { if (encara()) location.replace('#' + ruta); }, 600); }
 function dpPaga(k) {
   const f = ui.dp; if (f.per.length === 1 && f.per[0] === k) f.per = [f.paga]; // «tota de l'altre» continua sent de l'altre
   f.paga = k; render();
 }
 function dpPer(k) { ui.dp.per = k ? [k] : DP_GENT.slice(); render(); }
-function dpGuarda(id) {
-  const f = ui.dp; if (f.fet) return; // doble toc
+async function dpGuarda(id) {
+  const f = ui.dp; if (f.fet || f.treballant) return; // doble toc
   const c = dpCentims(f.import), text = f.text.trim();
   if (!c) { alert('Escriu un import, per exemple 12,50.'); return; }
   if (!text) { alert('Escriu què és.'); return; }
   if (!f.data) { alert('Falta la data.'); return; }
   const dades = { import: c, paga: f.paga, per: f.per, data: f.data };
   if (f.tipus) dades.tipus = f.tipus;
+  // La renda va primer: si falla, la despesa encara no s'ha guardat i no es perd res del que s'ha escrit.
+  const did = items[id] ? id : f.id || (f.id = uid());
+  if (!await rdDesa(f, { id: did, data: f.data, import: c / 100, text }, () => ui.dp === f)) return;
   f.fet = true;
   const i = items[id];
-  if (i) { i.text = text; i.dades = Object.assign({}, i.dades, dades); save(i); } else create('despeses', text, { dades });
-  history.back();
+  if (i) { i.text = text; i.dades = Object.assign({}, i.dades, dades); save(i); } else create('despeses', text, { id: did, dades });
+  if (ui.dp === f) dpEnrere('despeses', () => ui.dp === f);
 }
 
 // ---------- Despeses personals ----------
 // Van directes del mòbil a un full del Drive de cada persona, pel seu script privat (el mateix de
 // «Metges i escola»). S'obrin amb l'empremta i només viuen en memòria: mai a `items` ni en el mòbil.
 const DPP_CATS = ['Menjar', 'Casa', 'Transport', 'Salut', 'Roba', 'Oci', 'Regals', 'Altres'];
-const DPP_NOU = () => ({ d: null, mes: '', msg: '', treballant: false, f: null });
+const DPP_NOU = () => ({ d: null, renda: null, any: '', mes: '', msg: '', treballant: false, f: null });
 let dpp = DPP_NOU(), dppAmagat = 0;
 function dppTanca() { if (dpp.d || dpp.treballant || dpp.msg) dpp = DPP_NOU(); }
 document.addEventListener('visibilitychange', () => {
@@ -956,6 +965,7 @@ function personals(id) {
   const cap = header('Despeses', '') + dpTabs(1);
   if (!LS.get('privat', null)) return cap + '<div class="lock"><span>🔒</span><p><b>Primer has d\'activar «Metges i escola»</b></p><p class="mut">Les teues despeses personals es guarden al teu Drive amb el mateix script privat. Ningú més les veu des de l\'app.</p><button class="btn wide" onclick="go(\'privat\')">Anar a «Metges i escola»</button></div>';
   if (!dpp.d) return cap + '<div class="lock"><span>🔒</span><p class="mut">Només s\'obri amb la teua empremta.</p>' + dppAvis() + '<button class="btn wide" onclick="dppObri()"' + (dpp.treballant ? ' disabled>Obrint…' : '>Obrir') + '</button></div>';
+  if (id === 'renda') return rendaPantalla();
   if (id) return dppForm(id);
   const ara = fxISO(new Date()).slice(0, 7), mes = dpp.mes = dpp.mes || ara, jo = dpJo();
   const files = dpp.d.files.filter(x => String(x.data).slice(0, 7) === mes).sort((a, b) => a.data < b.data ? 1 : a.data > b.data ? -1 : 0);
@@ -966,40 +976,44 @@ function personals(id) {
   return cap + '<div class="dps"><div style="display:flex;align-items:center;justify-content:space-between"><button class="icon" onclick="dppMou(-1)" aria-label="Mes anterior">‹</button><span>' + esc(dppNomMes(mes)) + '</span><button class="icon" onclick="dppMou(1)" aria-label="Mes següent"' + (mes >= ara ? ' style="visibility:hidden"' : '') + '>›</button></div><b>' + dpEur(total) + '</b>' +
     (part ? '<span class="mut">+ ' + dpEur(part) + ' de la teua part de les compartides</span>' : '') + '</div>' + dppAvis() +
     '<button class="btn wide" style="margin-top:0" onclick="dppNova()">＋ Afegir despesa personal</button>' +
+    ((LS.get('privat', null) || {}).renda === false ? '' : '<button class="btn sec wide" style="margin-top:8px" onclick="rdObri()">🧾 Declaració de la renda</button>') +
     (cats.length > 1 ? '<h2>Per categories</h2>' + cats.map(([k, n]) => '<div class="cbl"><div><span>' + esc(k) + '</span><b>' + dpEur(n) + '</b></div></div>').join('') : '') +
-    (files.length ? '<h2>Despeses</h2>' + files.map(x => '<div class="row" data-id="' + esc(x.id) + '" onclick="go(\'personals/\'+this.dataset.id)"><div class="t"><div>' + esc(x.text || x.cat || 'Sense nom') + '</div><div class="sub">' + esc(new Date(x.data + 'T12:00').toLocaleDateString('ca', { day: 'numeric', month: 'short' }) + (x.cat ? ' · ' + x.cat : '')) + '</div></div><b>' + dpEur(dppCent(x)) + '</b></div>').join('') : '<div class="empty">Cap despesa personal este mes.</div>') +
+    (files.length ? '<h2>Despeses</h2>' + files.map(x => '<div class="row" data-id="' + esc(x.id) + '" onclick="go(\'personals/\'+this.dataset.id)"><div class="t"><div>' + (rdIds[x.id] ? '🧾 ' : '') + esc(x.text || x.cat || 'Sense nom') + '</div><div class="sub">' + esc(new Date(x.data + 'T12:00').toLocaleDateString('ca', { day: 'numeric', month: 'short' }) + (x.cat ? ' · ' + x.cat : '')) + '</div></div><b>' + dpEur(dppCent(x)) + '</b></div>').join('') : '<div class="empty">Cap despesa personal este mes.</div>') +
     (dpp.d.mal ? '<p class="mut">Files del full sense data o import correctes, que ací no ixen: ' + dpp.d.mal + '.</p>' : '') +
     (dpp.d.url ? '<p style="text-align:center;margin-top:20px"><a class="mut" href="' + dpp.d.url + '" target="_blank" rel="noopener">Obrir el full al meu Drive</a></p>' : '');
 }
-function dppNova() { go('personals/nova'); setTimeout(() => { const e = $('#d_import'); if (e) e.focus(); }, 60); }
+function dppNova() { go('personals/nova'); dpFocus(); }
 function dppForm(id) {
   const x = dpp.d.files.find(f => f.id === id), nova = id === 'nova';
   if (!nova && !x && !(dpp.f && dpp.f.ruta === id)) return header('Despesa', 'personals') + '<div class="empty">Esta despesa ja no existix.</div>';
   // L'id es decidix ací perquè, si es talla la connexió i es torna a guardar, no isca dues vegades.
-  if (!dpp.f) { dpp.msg = ''; dpp.f = nova ? { ruta: id, id: uid(), import: '', text: '', cat: '', data: fxISO(new Date()) } : { ruta: id, id, import: (dppCent(x) / 100).toFixed(2).replace('.', ','), text: x.text, cat: x.cat, data: x.data }; }
-  const f = dpp.f, dis = dpp.treballant ? ' disabled' : '', camp = k => ' id="d_' + k + '" value="' + esc(f[k]) + '" oninput="dpp.f.' + k + '=this.value"' + dis;
+  if (!dpp.f) { dpp.msg = ''; dpp.f = nova ? { ruta: id, id: uid(), import: '', text: '', cat: '', data: fxISO(new Date()) } : { ruta: id, id, import: (dppCent(x) / 100).toFixed(2).replace('.', ','), text: x.text, cat: x.cat, data: x.data }; rdInici(dpp.f, dpp.f.id); }
+  const f = dpp.f, dis = dpp.treballant || f.treballant ? ' disabled' : '', camp = k => ' id="d_' + k + '" value="' + esc(f[k]) + '" oninput="dpp.f.' + k + '=this.value' + (k === 'data' ? ';rdAny()' : '') + '"' + dis;
   const cats = DPP_CATS.concat(f.cat && !DPP_CATS.includes(f.cat) ? [f.cat] : []);
   return header(nova ? 'Despesa personal' : 'Editar despesa', 'personals') +
     '<input inputmode="decimal" placeholder="0,00 €" autocomplete="off" aria-label="Import en euros"' + camp('import') + '>' +
     '<label>Què és</label><input placeholder="Dinar, llibre, gasolina…" autocomplete="off"' + camp('text') + '>' +
     '<label>Categoria (opcional)</label><div class="chips">' + cats.map(c => '<button class="' + (c === f.cat ? 'act' : '') + '" data-c="' + esc(c) + '" onclick="dpp.f.cat=dpp.f.cat===this.dataset.c?\'\':this.dataset.c;render()"' + dis + '>' + esc(c) + '</button>').join('') + '</div>' +
-    '<label>Data</label><input type="date"' + camp('data') + '>' + dppAvis() +
-    '<button class="btn wide" onclick="dppGuarda()"' + dis + '>' + (dpp.treballant ? 'Guardant…' : 'Guardar') + '</button>' + (nova ? '' : '<button class="btn del wide" onclick="dppGuarda(1)"' + dis + '>Esborrar</button>');
+    '<label>Data</label><input type="date"' + camp('data') + '>' + rdCamp(f) + dppAvis() +
+    '<button class="btn wide" onclick="dppGuarda()"' + dis + '>' + (f.treballant ? esc(f.treballant) : dpp.treballant ? 'Guardant…' : 'Guardar') + '</button>' + (nova ? '' : '<button class="btn del wide" onclick="dppGuarda(1)"' + dis + '>Esborrar</button>');
 }
 async function dppGuarda(esborra) {
-  const meu = dpp, f = meu.f; if (!f || meu.treballant) return;
+  const meu = dpp, f = meu.f; if (!f || meu.treballant || f.treballant) return;
   const c = dpCentims(f.import), text = f.text.trim();
   if (esborra) { if (!confirm('Esborrar «' + (text || f.cat || 'despesa') + '»?')) return; }
   else if (!c) { alert('Escriu un import, per exemple 12,50.'); return; }
   else if (!text && !f.cat) { alert('Escriu què és o tria una categoria.'); return; }
   else if (!f.data) { alert('Falta la data.'); return; }
-  meu.treballant = true; meu.msg = ''; render();
+  meu.msg = '';
+  if (!esborra && !await rdDesa(f, { id: f.id, data: f.data, import: c / 100, text: text || f.cat }, () => dpp.f === f)) return;
+  meu.treballant = true; render();
   try {
     meu.d = await dppCrida([esborra ? { id: f.id, esborrat: 1 } : { id: f.id, data: f.data, import: c / 100, text, cat: f.cat }]);
     if (!esborra) meu.mes = f.data.slice(0, 7);
+    else { meu.renda = null; delete rdIds[f.id]; LS.set('renda', rdIds); }
   } catch (e) { meu.msg = e.message || 'Error'; }
   meu.treballant = false; if (dpp !== meu) return;
-  if (!meu.msg && meu.f === f) history.back(); else render();
+  if (!meu.msg && meu.f === f) dpEnrere('personals', () => meu.f === f); else render();
 }
 
 // Per a apuntar-ne una des d'una altra secció (Compra), sense empremta: només escriu, no ensenya res.
@@ -1013,6 +1027,105 @@ window.dpPrivadaGuarda = async ({ text, import: c, data, paga }) => {
   await dppCrida([{ id, data, import: c / 100, text, cat: '' }]);
   dppFallida = null;
 };
+
+// ---------- Declaració de la renda ----------
+// Qualsevol despesa es pot marcar per a la renda de l'any de la seua data i portar fotos del tiquet. Tot va
+// pel script privat (carpeta RENDA): al full compartit no hi va ni la marca ni l'enllaç. En el mòbil només
+// queden els ids de les marcades (rdIds: { id: quants tiquets }), per a pintar-les sense connexió.
+let rdIds = LS.get('renda', {});
+const rdF = () => p0(location.hash.slice(1)) === 'personals' ? dpp.f : ui.dp;
+function rdInici(f, id) { Object.assign(f, { renda: id in rdIds, abans: id in rdIds, tiquets: rdIds[id] || 0, fotos: [], orig: rdClau(f), treballant: '', rmsg: '' }); }
+const rdClau = f => [f.import, f.text, f.data].join('|');
+const rdAnyDe = f => (f.data || '').slice(0, 4);
+function rdAny() { const e = $('#rd_any'), f = rdF(); if (e && f) e.textContent = rdAnyDe(f); }
+async function rdCrida(cos) {
+  const j = await pvEnvia(Object.assign({ accio: 'renda' }, cos)), c = LS.get('privat', {});
+  if (j.renda === false) { LS.set('privat', Object.assign(c, { renda: false })); throw new Error('El teu script no té posada la carpeta de la renda.'); }
+  if (!Array.isArray(j.renda)) throw new Error('Per a la renda falta posar el script privat nou. Mentrestant, pots guardar la despesa sense marcar-la.');
+  if (c.renda !== true) LS.set('privat', Object.assign(c, { renda: true }));
+  rdIds = {}; j.renda.forEach(x => { rdIds[x.id] = x.tiquets.length; }); LS.set('renda', rdIds);
+  if (dpp.d) dpp.renda = { files: j.renda, carpeta: pvUrl(j.carpeta) };
+  return j;
+}
+async function rdMarca() {
+  const f = rdF(); if (!f || f.treballant) return;
+  f.rmsg = ''; f.renda = !f.renda;
+  if (f.renda && (LS.get('privat', null) || {}).renda !== true) { // la primera vegada, mira si el script ja en sap
+    f.treballant = 'Comprovant…'; render();
+    try { await rdCrida({}); } catch (e) { f.renda = false; f.rmsg = e.message; }
+    f.treballant = ''; if (rdF() !== f) return;
+  }
+  render();
+}
+function rdFoto(camera) {
+  const f = rdF(); if (!f || f.treballant) return;
+  triaFitxers(camera, fs => {
+    if (rdF() !== f) return;
+    const bons = fs.filter(x => /^image\/|^application\/pdf$/.test(x.type) && x.size < 30e6);
+    if (bons.length < fs.length) alert('Només es poden afegir fotos o PDF de menys de 30 MB.');
+    bons.forEach(x => f.fotos.push({ f: x, src: x.type === 'application/pdf' ? '' : URL.createObjectURL(x) })); render();
+  });
+}
+function rdLlevaFoto(i) { const f = rdF(), x = f.fotos.splice(i, 1)[0]; if (x.src) URL.revokeObjectURL(x.src); render(); }
+function rdCamp(f) { // el tros de formulari, igual per a compartides i personals
+  const c = LS.get('privat', null); if (!c || c.renda === false && !f.rmsg) return '';
+  const dis = f.treballant ? ' disabled' : '', n = f.tiquets;
+  return '<div class="tria" style="margin-top:16px"><button class="' + (f.renda ? 'act' : '') + '" aria-pressed="' + !!f.renda + '" onclick="rdMarca()"' + dis + '>' + (f.renda ? '✓ ' : '🧾 Afegir a la ') + (f.renda ? 'Declaració' : 'declaració') + ' de la renda <span id="rd_any">' + esc(rdAnyDe(f)) + '</span></button></div>' +
+    (f.renda ? (f.fotos.length ? '<div class="pvn">' + f.fotos.map((x, i) => '<div>' + (x.src ? '<img src="' + x.src + '" alt="Tiquet ' + (i + 1) + '">' : '📕') + (dis || x.guardat ? '' : '<button onclick="rdLlevaFoto(' + i + ')" aria-label="Llevar">✕</button>') + '</div>').join('') + '</div>' : '') +
+      '<div class="duo" style="margin-top:8px"><button class="btn sec" onclick="rdFoto(1)"' + dis + '>📷 Fer foto</button><button class="btn sec" onclick="rdFoto(0)"' + dis + '>Triar fitxer</button></div>' +
+      '<p class="mut" style="margin:8px 0 0">' + (n ? (n > 1 ? 'Ja en té ' + n + ' de guardats. ' : 'Ja té el tiquet guardat. ') : '') + 'El tiquet va a la carpeta de la renda del teu Drive: també el veu qui la compartix amb tu.</p>' : f.abans ? '<p class="mut" style="margin:8px 0 0">En guardar deixarà d\'estar en la llista de la renda. El tiquet es queda al Drive.</p>' : '') +
+    (f.rmsg ? '<p class="mut" style="color:var(--warn);margin:8px 0 0">' + esc(f.rmsg) + '</p>' : '');
+}
+// Envia al Drive el que haja canviat de la renda. Torna false si ha fallat (i ho diu en el formulari).
+async function rdDesa(f, marca, obert) {
+  const noves = f.renda ? f.fotos.filter(x => !x.guardat) : [];
+  if (f.renda === f.abans && !noves.length && !(f.renda && rdClau(f) !== f.orig)) return true;
+  f.rmsg = ''; f.treballant = 'Guardant…'; if (obert()) render();
+  try {
+    if (!f.renda) await rdCrida({ lleva: marca.id });
+    else if (!noves.length) await rdCrida({ marca });
+    for (const [i, x] of noves.entries()) {
+      f.treballant = noves.length > 1 ? 'Guardant el tiquet ' + (i + 1) + ' de ' + noves.length + '…' : 'Guardant el tiquet…'; if (obert()) render();
+      await rdCrida({ marca, foto: { tipus: x.f.type, dades: await pvB64(x.f) } }); x.guardat = true;
+    }
+    f.abans = f.renda; f.fotos.forEach(x => x.src && URL.revokeObjectURL(x.src));
+  } catch (e) { f.rmsg = e.message || 'Error'; f.abans = marca.id in rdIds; } // pot haver-se quedat a mitges
+  f.treballant = ''; if (f.rmsg && obert()) render();
+  return !f.rmsg;
+}
+async function rdObri() {
+  go('personals/renda'); const meu = dpp; if (meu.renda || meu.treballant) return;
+  meu.treballant = true; meu.msg = ''; render();
+  try { await rdCrida({}); } catch (e) { meu.msg = e.message || 'Error'; }
+  meu.treballant = false; if (dpp === meu) render();
+}
+// De la despesa mateixa si encara existix (Vero la pot haver corregit); si no, el que es va apuntar.
+function rdLlista() {
+  return dpp.renda.files.map(x => {
+    const s = items[x.id], comp = s && !s.esborrat && s.llista === 'despeses' && dpValida(s), p = !comp && dpp.d.files.find(d => d.id === x.id);
+    return comp ? Object.assign({}, x, { text: s.text, cent: s.dades.import, data: s.dades.data, ruta: 'despesa/' + x.id, de: 'compartida' })
+      : p ? Object.assign({}, x, { text: p.text || p.cat, cent: dppCent(p), data: p.data, ruta: 'personals/' + x.id, de: 'personal' }) : Object.assign({}, x, { cent: dppCent(x), ruta: '', de: 'despesa esborrada' });
+  }).map(x => Object.assign(x, { any: x.data.slice(0, 4) }));
+}
+function rdMouAny(n) { dpp.any = String(Number(dpp.any) + n); render(); }
+function rendaPantalla() {
+  const cap = header('Declaració de la renda', 'personals');
+  if (!dpp.renda) return cap + (dpp.treballant ? '<div class="empty">Obrint…</div>' : dppAvis() + '<button class="btn sec wide" onclick="rdObri()">Tornar-ho a provar</button>');
+  const tot = rdLlista(), ara = String(new Date().getFullYear()), any = dpp.any = dpp.any || (tot.some(x => x.any === ara) || !tot.length ? ara : tot.map(x => x.any).sort().pop());
+  const files = tot.filter(x => x.any === any).sort((a, b) => a.data < b.data ? 1 : a.data > b.data ? -1 : 0), sense = files.filter(x => !x.tiquets.length).length;
+  return cap + '<div class="dps"><div style="display:flex;align-items:center;justify-content:space-between"><button class="icon" onclick="rdMouAny(-1)" aria-label="Any anterior">‹</button><span>Despeses de ' + esc(any) + '</span><button class="icon" onclick="rdMouAny(1)" aria-label="Any següent"' + (any >= ara ? ' style="visibility:hidden"' : '') + '>›</button></div><b>' + dpEur(files.reduce((s, x) => s + x.cent, 0)) + '</b>' +
+    '<span class="mut">' + files.length + (files.length === 1 ? ' despesa' : ' despeses') + (sense ? ' · ' + sense + ' sense tiquet' : '') + '</span></div>' + dppAvis() +
+    (files.length ? files.map(x => '<div class="row" data-id="' + esc(x.id) + '" data-ruta="' + esc(x.ruta) + '" onclick="this.dataset.ruta?go(this.dataset.ruta):rdOrfe(this.dataset.id)"><div class="t"><div>' + esc(x.text) + '</div><div class="sub">' + esc(new Date(x.data + 'T12:00').toLocaleDateString('ca', { day: 'numeric', month: 'short' }) + ' · ' + x.de + (x.tiquets.length ? '' : ' · sense tiquet')) + '</div></div><b>' + dpEur(x.cent) + '</b>' +
+      x.tiquets.filter(pvUrl).map(u => '<a class="map" href="' + pvUrl(u) + '" target="_blank" rel="noopener" onclick="event.stopPropagation()" aria-label="Vore el tiquet">📷</a>').join('') + '</div>').join('') : '<div class="empty">Cap despesa marcada d\'este any.</div>') +
+    '<p class="mut" style="margin-top:20px">Per a afegir-ne, marca «Declaració de la renda» en qualsevol despesa, compartida o personal.</p>' +
+    (dpp.renda.carpeta ? '<p style="text-align:center"><a class="mut" href="' + dpp.renda.carpeta + '" target="_blank" rel="noopener">Obrir la carpeta de la renda al Drive</a></p>' : '');
+}
+async function rdOrfe(id) {
+  const meu = dpp; if (meu.treballant || !confirm('Esta despesa ja no existix. Llevar-la també de la renda? El tiquet es queda al Drive.')) return;
+  meu.treballant = true; meu.msg = '';
+  try { await rdCrida({ lleva: id }); } catch (e) { meu.msg = e.message || 'Error'; }
+  meu.treballant = false; if (dpp === meu) render();
+}
 
 // ---------- Metges i escola (privat de cada persona) ----------
 // No passa pel full compartit: cada persona té el seu script (apps-script/Privat.gs) al seu
@@ -1250,12 +1363,13 @@ function pvNomFinal() {
   const cap = pvEsMetge(c.g) ? (tema && normT(tema) !== normT(pv.grups[c.g].nom) ? pvMaj(tema) : 'Metge') : pvEsEscola(c.g) ? 'Escola' : 'Paper';
   return [N.data, cap, nom].filter(Boolean).join(' ') + ' - ' + (N.que.trim() || 'document');
 }
-function pvTria1(camera) { // Obri la càmera o el selector de fitxers
+function pvTria1(camera) { triaFitxers(camera, fs => { if (pv.grups) pvAfig(fs); }); }
+function triaFitxers(camera, fes) { // Obri la càmera o el selector de fitxers
   const i = document.createElement('input'); i.type = 'file'; i.hidden = true;
   i.accept = camera ? 'image/*' : 'image/*,application/pdf';
   if (camera) i.setAttribute('capture', 'environment'); else i.multiple = true;
   i.id = 'pv_fitxer'; const vell = document.getElementById(i.id); if (vell) vell.remove();
-  i.onchange = () => { const fs = [...i.files]; i.remove(); if (fs.length && pv.grups) pvAfig(fs); };
+  i.onchange = () => { const fs = [...i.files]; i.remove(); if (fs.length) fes(fs); };
   document.body.append(i); i.click();
 }
 const pvB64 = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.slice(r.result.indexOf(',') + 1)); r.onerror = () => no(new Error('No s\'ha pogut llegir la foto.')); r.readAsDataURL(b); });
