@@ -70,6 +70,7 @@ label{display:block;font-size:13px;color:var(--mut);margin:14px 0 6px}
 .lock span{font-size:56px;display:block;margin-bottom:10px}
 .mut{color:var(--mut);font-size:14px}
 .row.pvf{color:var(--fg);text-decoration:none}
+.pvt{font-size:14px;line-height:1.3;margin:1px 0}
 .pvd{margin-left:18px}
 .pvq{margin-top:10px}
 .pvp{background:var(--soft);border-radius:12px;padding:10px 12px;margin:4px 0 10px}
@@ -772,7 +773,7 @@ const pvO = () => pv.o && pv.o.de === pv.grups ? pv.o : (pv.o = Object.assign(pv
 function pvFitxer(x, cami) {
   const d = !x.d.t ? '' : x.d.dia ? new Date(x.d.t).toLocaleDateString('ca-ES') : new Date(x.d.t).toLocaleDateString('ca-ES', { month: 'long', year: 'numeric' }), u = pvUrl(x.f.url);
   const nom = x.f.nom.replace(/\.(pdf|jpe?g|png|heic|docx?|xlsx?|odt)$/i, '').replace(/^20\d\d-\d\d(-\d\d)? +/, '');
-  return '<a class="row pvf"' + (u ? ' href="' + u + '" target="_blank" rel="noopener"' : '') + '><span>' + pvIcona(x.f.tipus || '') + '</span><div class="t"><div>' + esc(nom) + '</div><div class="sub">' + esc([cami, d && (x.d.nom ? d : 'guardat ' + d)].filter(Boolean).join(' · ')) + '</div></div></a>';
+  return '<a class="row pvf"' + (u ? ' href="' + u + '" target="_blank" rel="noopener"' : '') + '><span>' + pvIcona(x.f.tipus || '') + '</span><div class="t"><div>' + esc(nom) + '</div>' + (x.f.desc ? '<div class="pvt">' + esc(x.f.desc) + '</div>' : '') + '<div class="sub">' + esc([cami, d && (x.d.nom ? d : 'guardat ' + d)].filter(Boolean).join(' · ')) + '</div></div></a>';
 }
 // Pestanyes: persona triada (o «Comuns») i grups que tenen documents d'eixa persona.
 function pvTria() {
@@ -786,7 +787,7 @@ function pvTria() {
 }
 function pvDocs() {
   const q = normT(pv.q);
-  if (q) return pvO().docs.filter(x => { const t = normT(x.cami + ' ' + x.tema + ' ' + x.f.nom); return q.split(/\s+/).every(w => t.includes(w)); }).map(x => pvFitxer(x, x.tema)).join('') || '<div class="empty">No s\'ha trobat cap document.</div>';
+  if (q) return pvO().docs.filter(x => { const t = normT(x.cami + ' ' + x.tema + ' ' + x.f.nom + ' ' + (x.f.desc || '')); return q.split(/\s+/).every(w => t.includes(w)); }).map(x => pvFitxer(x, x.tema)).join('') || '<div class="empty">No s\'ha trobat cap document.</div>';
   const s = pvTria(), docs = s.docs.filter(x => x.g === s.tab), links = s.links.filter(x => x.g === s.tab), perCurs = LS.get('pv_vista', '') === 'curs';
   const errors = pv.grups.reduce((n, g) => n + (g.errors || 0), 0), hui = new Date().setHours(0, 0, 0, 0);
   const prox = docs.filter(x => x.d.nom && x.d.dia && x.d.t >= hui).reverse();
