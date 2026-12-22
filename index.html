@@ -34,7 +34,6 @@ header h1{font-size:20px;font-weight:600;margin:0;flex:1;white-space:nowrap;over
 .mini small{display:flex;flex-wrap:wrap;gap:2px;margin-top:3px;font-size:12px}
 .mini .cnt{min-width:16px;padding:0 3px;font-size:11px;line-height:16px}
 .mini i{font-style:normal;font-size:11px;opacity:.55}
-.mini.dues{grid-column:span 2}
 /* Mòbils baixets: nou files de botons sense desplaçar. */
 @media (max-height:720px){.tile.mini{min-height:50px}.minis{gap:7px}}
 .big{display:flex;flex-direction:column;gap:12px}
@@ -255,10 +254,10 @@ function home() {
   return '<header class="inici"><h1>Domes<b>TIC</b> <small>El Poblet</small></h1><button class="icon" onclick="go(\'config\')" aria-label="Configuració">⚙︎</button></header>' +
     (!cfg.url ? '<div class="note" style="margin-bottom:16px"><b>Connecta aquest aparell</b><p class="mut" style="margin:6px 0 10px">Enganxa ací l\'enllaç de connexió que t\'han passat.</p><div class="add"><input id="enllac" placeholder="https://vicmocal.github.io/domestic/#connecta…" autocomplete="off"><button class="btn" onclick="enganxaEnllac()">Connectar</button></div></div>' : '') +
     '<div class="grid minis">' +
-    (shopJo() ? t('compra/' + shopJo(), SHOP_IC[shopJo()], SHOPS[shopJo()], bombollesTendes(shopJo())) : t('compra', '🛒', 'Compra')).replace('tile mini', 'tile mini dues') +
+    (shopJo() ? t('compra/' + shopJo(), SHOP_IC[shopJo()], SHOPS[shopJo()], bombollesTendes(shopJo())) : t('compra', '🛒', 'Compra')) +
+    t('despeses', '💶', 'Despeses', esc(dpResum()).replace(/ €/g, '&nbsp;€')) +
     t('tasques', '✅', 'Tasques', bombolles('tasques')) +
     t('converses', '💬', 'Converses', bombolles('converses')) +
-    t('despeses', '💶', 'Despeses', esc(dpResum())).replace('tile mini', 'tile mini dues') +
     t('menu', '🍽️', 'Menú') +
     t('l/acudits', '😄', 'Acudits', all('acudits').length ? all('acudits').filter(i => i.estat !== 1).length + ' per contar' : '') +
     t('regals', '🎁', 'Regals', '', true) +
