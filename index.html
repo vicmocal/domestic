@@ -1284,7 +1284,7 @@ function vista(k) {
     }).join('') + '</tr>';
   }).join('') + '</table></div>';
   const pd = os.filter(o => !o.dades.error).length;
-  return h + '<p class="mut">' + (pd ? '⏳ ' + pd + (pd === 1 ? ' canvi pendent' : ' canvis pendents') + ' d\'apuntar al full' : 'Igual que el full de comptabilitat') + (isNaN(q) ? '' : ' · ' + q.toLocaleString('ca', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) + '<br>Toca una cel·la per a canviar-la.</p><div class="duo">' +
+  return h + '<p class="mut">' + (pd ? '⏳ ' + pd + (pd === 1 ? ' canvi pendent' : ' canvis pendents') + ' d\'apuntar al full. Pot tardar uns cinc minuts' + (os.some(o => !o.dades.error && Date.now() - o.actualitzat > 20 * 60000) ? '. ⚠️ N\'hi ha un que ja tarda massa: mira si l\'script funciona' : '') : 'Igual que el full de comptabilitat') + (isNaN(q) ? '' : ' · ' + q.toLocaleString('ca', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) + '<br>Toca una cel·la per a canviar-la.</p><div class="duo">' +
     '<button class="btn sec" onclick="go(\'f/' + k + '/fitxes\')">Fitxes i tasques</button>' + (url ? '<a class="btn sec" style="text-align:center;text-decoration:none" href="' + esc(url) + '" target="_blank" rel="noopener">Obrir el full</a>' : '') + '</div>';
 }
 const vistaAra = k => { const vs = vistes(k); return vs.find(x => x.id === ui.vista) || vs[0]; };
@@ -1293,16 +1293,16 @@ const vistaAra = k => { const vs = vistes(k); return vs.find(x => x.id === ui.vi
 function vistaToca(ev, k) {
   const td = ev.target.closest('td[data-p]'); if (!td) return;
   const [f, c] = td.dataset.p.split(',').map(Number), v = vistaAra(k), files = vistaFiles(v), d = v.dades, cel = (files[f] || [])[c] || ['', -1], cf = Number((d.congelades || [])[0]) || 0;
-  const calc = !!((d.estils || [])[cel[1]] || {}).x, cap = f < cf, o = ordreDe(v.text, f, c), nota = cel[4] || '';
+  const suma = (files[f] || []).some(x => x && /^(acumulat|total)$/i.test(x[0])), calc = suma || !!((d.estils || [])[cel[1]] || {}).x, cap = f < cf, o = ordreDe(v.text, f, c), nota = cel[4] || '';
   vistaTanca(true); if (cap && !nota) return;
   ui.vsel = { k, f, c, tab: v.text }; td.classList.add('sel');
   // Títol: la capçalera de la columna, també quan està combinada.
   const tit = []; for (let i = 0; i < cf; i++) { let j = c; while (j > 0 && !(files[i] || [])[j] && vistaTapada(files, i, j)) j--; const t = ((files[i] || [])[j] || [''])[0]; if (t && !tit.includes(t)) tit.push(t); }
   const e = document.createElement('div'); e.className = 'ved'; e.id = 'v_ed';
   e.innerHTML = '<div><div style="display:flex;align-items:center"><b style="flex:1">' + esc(cap ? cel[0] : tit.join(' · ') || cel[0]) + '</b><button class="icon" onclick="vistaTanca()" aria-label="Tancar">✕</button></div>' + (nota ? '<p class="mut" style="margin:4px 0 8px;white-space:pre-wrap">📝 ' + esc(nota) + '</p>' : '') +
-    (cap ? '' : calc ? '<p class="mut" style="margin:4px 0">' + esc(cel[0]) + ' · Esta cel·la es calcula sola.</p>' :
+    (cap ? '' : calc ? '<p class="mut" style="margin:4px 0">' + esc(cel[0]) + (cel[0] ? ' · ' : '') + (suma ? 'Esta fila és de sumes i no es canvia ací.' : 'Esta cel·la es calcula sola.') + '</p>' :
       '<div class="add"><input id="v_nou" value="' + esc(o ? o.dades.nou : cel[0]) + '" autocomplete="off" onkeydown="if(event.key===\'Enter\')vistaGuarda()"><button class="btn" onclick="vistaGuarda()">Guardar</button></div><p class="mut" style="margin:0 0 8px">Dates: 05/01/26. Imports: 57 o 57,69. Buit, per a esborrar-ho.</p>') +
-    (cap ? '' : '<button class="btn sec" onclick="vistaFila()">＋ Afegir una fila ací</button>') + '</div>';
+    (cap || suma ? '' : '<button class="btn sec" onclick="vistaFila()">＋ Afegir una fila ací</button>') + '</div>';
   document.body.append(e);
 }
 function vistaTanca(calla) { const e = $('#v_ed'); if (e) e.remove(); document.querySelectorAll('.full td.sel').forEach(t => t.classList.remove('sel')); const hi = ui.vsel; ui.vsel = null; if (hi && !calla) render(); }
@@ -1312,7 +1312,7 @@ function vistaGuarda() {
   const fila = vistaFiles(v)[s.f] || [], abans = ((fila[s.c] || [''])[0] || '').trim(), o = ordreDe(s.tab, s.f, s.c); ui.vsel = null;
   // El que hi ha ara en la fila serveix a l'script per a comprovar que ningú l'ha canviada mentrestant.
   const dades = { tab: s.tab, f: s.f, c: s.c, nou, fila: fila.map(x => x ? x[0] : ''), salta: [...new Set(ordres(s.tab).filter(x => x.dades.tipus !== 'fila' && x.dades.f === s.f && x.dades.c !== s.c && !x.dades.error).map(x => x.dades.c))] };
-  if (nou === abans) { if (o) { o.esborrat = 1; save(o); } } else if (o) { o.text = nou; o.dades = dades; save(o); } else create('_ordres', nou, { dades });
+  if (nou === abans) { if (o) { o.esborrat = 1; save(o); } } else if (o) { o.dades = dades; save(o); } else create('_ordres', 'Canvi', { dades }); // el valor va només en dades: el text d'un item el full el podria convertir en data o fórmula
   vistaTanca(true); render();
 }
 function vistaFila() { const s = ui.vsel, v = s && vistes(s.k).find(x => x.text === s.tab); if (!v) return; ui.vsel = null; create('_ordres', 'Fila nova', { dades: { tab: s.tab, f: s.f, tipus: 'fila', fila: (vistaFiles(v)[s.f] || []).map(x => x ? x[0] : '') } }); vistaTanca(true); render(); }
