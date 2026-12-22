@@ -224,6 +224,7 @@ function home() {
     t('l/acudits', '😄', 'Acudits', all('acudits').length ? all('acudits').filter(i => i.estat !== 1).length + ' per contar' : '') +
     t('regals', '🎁', 'Regals', '🔒') +
     t('privat', '🩺', 'Metges i escola', '🔒') +
+    fpLlista().map(f => '<button class="tile" onclick="fpEntra(\'' + f.clau + '\')"><span>' + esc(f.ic || '📄') + '</span><div>' + esc(f.nom) + '<br><small>🔒</small></div></button>').join('') +
     Object.keys(FITXES).map(k => t('f/' + k, FITXES[k].ic, FITXES[k].t, fitxesAvis(k))).join('') +
     t('espais', '📍', 'Espais') +
     t('llistes', '🧳', 'Viatges') +
@@ -696,7 +697,7 @@ async function pvBaixa(url, key) {
   catch (e) { throw new Error(navigator.onLine ? 'No s\'ha pogut llegir el Drive. Revisa l\'adreça.' : 'Sense connexió: aquesta secció necessita internet.'); }
   if (!j.ok) throw new Error(j.error === 'clau' ? 'La clau no és correcta.' : 'Error del servidor.');
   if (!Array.isArray(j.grups)) throw new Error('Aquesta adreça no és la de la secció privada.');
-  return Object.assign(j.grups, { desa: !!j.desa, lector: !!j.lector });
+  return Object.assign(j.grups, { desa: !!j.desa, lector: !!j.lector, fulls: fpNet(j.fulls) });
 }
 // Fa la feina i, si mentrestant s'ha eixit de la secció, descarta el resultat.
 async function pvFes(f) {
@@ -715,7 +716,7 @@ function pvActiva() {
       meu.cred = b64(c.rawId);
     }
     const g = await pvBaixa(url, key);
-    LS.set('privat', { url, key, cred: meu.cred });
+    LS.set('privat', { url, key, cred: meu.cred, fulls: g.fulls });
     meu.grups = g;
   });
 }
@@ -724,6 +725,7 @@ function pvObri() {
   return pvFes(async meu => {
     await navigator.credentials.get({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), allowCredentials: [{ type: 'public-key', id: unb64(c.cred) }], userVerification: 'required', timeout: 60000 } });
     meu.grups = await pvBaixa(c.url, c.key);
+    LS.set('privat', Object.assign({}, c, { fulls: meu.grups.fulls }));
   });
 }
 function pvLleva() {
@@ -1088,6 +1090,8 @@ function cbMou(ev, svg) {
   l.setAttribute('x1', p.x); l.setAttribute('x2', p.x); l.setAttribute('visibility', 'visible'); c.setAttribute('cx', p.x); c.setAttribute('cy', p.y);
   $('#cb_ll').textContent = p.d + ': ' + p.v;
 }
+// Recorda els plegats oberts mentre la secció està oberta (fp.ui), per si la pantalla es repinta.
+const cbObri = k => '<details class="cbd" data-k="' + esc(k) + '"' + ((fp.ui.cb || {})[k] ? ' open' : '') + ' ontoggle="fp.ui.cb=Object.assign({},fp.ui.cb,{[this.dataset.k]:this.open})">';
 function cbVista(d) {
   const o = cbLlig(d && d.files || []);
   if (!o || !o.punts.length) return '<div class="empty">No s\'han trobat les dades en el full.</div>';
@@ -1099,7 +1103,7 @@ function cbVista(d) {
     (x.div ? '<div class="sub"><span>Dividends cobrats</span><span>' + cbMes(x.div) + '</span></div>' : '');
   const grup = g => {
     const cap = '<div class="cbl"><div><span>' + esc(g.nom) + '</span><b>' + cbEur(g.valor) + '</b></div>' + sub(g) + '</div>', fs = g.fills.filter(x => x.t);
-    return fs.length > 1 ? '<details class="cbd"><summary>' + cap + '</summary><div class="pvd">' + fs.map(linia).join('') + '</div></details>' : '<div class="cbd">' + cap + '</div>';
+    return fs.length > 1 ? cbObri(g.nom) + '<summary>' + cap + '</summary><div class="pvd">' + fs.map(linia).join('') + '</div></details>' : '<div class="cbd">' + cap + '</div>';
   };
   const mal = o.punts.slice(-3).filter(x => x.suma !== null && Math.abs(x.total - x.suma) > 20);
   return '<div class="cbt"><p class="mut">Total el ' + cbDia(u.t) + '</p><b>' + cbEur(u.total) + '</b>' + (p ? '<p class="mut">' + cbMes(u.total - p.total) + ' des del ' + cbDia(p.t) + '</p>' : '') + '</div>' +
@@ -1108,8 +1112,86 @@ function cbVista(d) {
     (n > 1 ? '<h2>Evolució del total</h2>' + cbGrafic(o.punts) + '<p class="mut">Inclou els diners que entren o ixen del compte, no sols el guany.</p>' : '') +
     '<h2>Repartiment</h2>' + o.grups.map(grup).join('') +
     '<p class="mut">El guany és el valor d\'ara menys l\'invertit del que encara es té. Els dividends compten des del ' + cbDia(o.des) + '.</p>' +
-    '<details class="cbd"><summary><div class="cbl"><div><span>Totes les anotacions</span><b>' + n + '</b></div></div></summary>' +
+    cbObri('*') + '<summary><div class="cbl"><div><span>Totes les anotacions</span><b>' + n + '</b></div></div></summary>' +
     o.punts.map((x, i) => '<div class="cbl"><div><span>' + cbDia(x.t) + '</span><b>' + cbEur(x.total) + '</b></div>' + (i ? '<div class="sub"><span></span><span>' + cbMes(x.total - o.punts[i - 1].total) + '</span></div>' : '') + '</div>').reverse().join('') + '</details>';
+}
+
+// ---------- Fulls privats (només en l'aparell de qui els té al seu script) ----------
+// El script privat (apps-script/Privat.gs, variable FULLS) diu quins fulls hi ha; sense script o sense
+// FULLS no ix cap botó. Cada full es demana després de l'empremta i només viu en memòria (fp.d).
+// d = { files: [[...]] }: la pestanya sencera, dates 'AAAA-MM-DD', buides ''. Només lectura.
+const FP_NOU = () => ({ clau: '', d: null, ui: {}, msg: '', treballant: false });
+const FP_VISTES = { mora: d => moraVista(d), cb: d => typeof cbVista === 'function' ? cbVista(d) : '<p class="empty">🚧 En construcció</p>' };
+let fp = FP_NOU();
+const fpNet = l => (Array.isArray(l) ? l : []).filter(f => f && FP_VISTES[f.clau]).map(f => ({ clau: f.clau, nom: String(f.nom || f.clau), ic: String(f.ic || '') }));
+const fpLlista = () => fpNet((LS.get('privat', null) || {}).fulls);
+function fpTanca() { if (fp.clau) fp = FP_NOU(); }
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) fp.amagat = Date.now();
+  else if (fp.d && Date.now() - fp.amagat > 5 * 60000) { fpTanca(); render(); }
+});
+function fpEntra(clau) { go('meu/' + clau); return fpObri(clau); }
+async function fpObri(clau) {
+  const c = LS.get('privat', null); if (!c || (fp.clau === clau && fp.treballant)) return;
+  const meu = fp = Object.assign(FP_NOU(), { clau, treballant: true }); render();
+  try {
+    await navigator.credentials.get({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), allowCredentials: [{ type: 'public-key', id: unb64(c.cred) }], userVerification: 'required', timeout: 60000 } });
+    let j;
+    try { j = await (await fetch(c.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key: c.key, accio: 'full', clau }) })).json(); }
+    catch (e) { throw new Error(navigator.onLine ? 'No s\'ha pogut llegir el full.' : 'Sense connexió: aquesta secció necessita internet.'); }
+    if (!j.ok || !Array.isArray(j.files)) throw new Error(j.error === 'clau' ? 'La clau no és correcta.' : 'No s\'ha pogut llegir el full. Revisa el script privat.');
+    meu.d = { files: j.files };
+  } catch (e) { meu.msg = e && e.name === 'NotAllowedError' ? 'No s\'ha pogut comprovar l\'empremta.' : (e.message || 'Error'); }
+  meu.treballant = false; if (fp === meu) render();
+}
+function meuFull(clau) {
+  const f = fpLlista().find(x => x.clau === clau); if (!f) return home();
+  const t = header(f.nom, '');
+  if (fp.clau === clau && fp.d) return t + FP_VISTES[clau](fp.d);
+  const tr = fp.clau === clau && fp.treballant;
+  return t + '<div class="lock"><span>🔒</span><p class="mut">Només s\'obri amb la teua empremta.</p>' + (fp.msg ? '<p class="mut" style="color:var(--warn)">' + esc(fp.msg) + '</p>' : '') + '<button class="btn wide" onclick="fpObri(\'' + clau + '\')"' + (tr ? ' disabled' : '') + '>' + (tr ? 'Obrint…' : 'Obrir') + '</button></div>';
+}
+
+// ---------- Mora (reserves; lectura del full privat) ----------
+const moEur = n => (Number(n) || 0).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+,)/g, '.') + ' €';
+function moLlig(d) {
+  const cap = (d.files[0] || []).map(x => normT(String(x))), col = n => cap.findIndex(c => c.startsWith(n));
+  const C = { ent: col('data entrada'), eix: col('data eixida'), nits: col('nits'), nom: col('nom'), tel: col('telefon'), cost: col('cost'), com: col('comissio'), net: col('ingres net'), pers: col('persones'), canal: col('altres'), rev: col('revisar') };
+  C.neteja = C.pers - 1; // la columna de la neteja (import pagat o NO) va just abans de Persones
+  if ([C.ent, C.eix, C.nom, C.cost, C.net, C.neteja].some(c => c < 0)) return null;
+  const v = (f, k) => C[k] < 0 || f[C[k]] === undefined ? '' : f[C[k]];
+  return d.files.slice(1).map((f, i) => ({ f, i })).filter(x => /^\d{4}-\d\d-\d\d$/.test(v(x.f, 'ent'))).map(({ f, i }) => {
+    const r = { i, f }; Object.keys(C).forEach(k => r[k] = v(f, k));
+    r.cancel = !(Number(r.cost) > 0) && /^cancel/.test(normT(String(r.rev)));
+    r.pend = !r.cancel && normT(String(r.neteja)) === 'no';
+    return r;
+  });
+}
+function moFila(r, caps) {
+  const ob = (fp.ui.obert || {})[r.i], dia = x => /^\d{4}-/.test(x) ? new Date(x + 'T12:00').toLocaleDateString('ca-ES', { day: 'numeric', month: 'short' }) : '?';
+  const sub = [dia(r.ent) + ' – ' + dia(r.eix), r.nits ? r.nits + (r.nits == 1 ? ' nit' : ' nits') : '', r.pers ? r.pers + ' pers.' : '', r.canal].filter(Boolean).join(' · ');
+  const val = x => typeof x === 'number' ? String(x).replace('.', ',') : /^\d{4}-\d\d-\d\d$/.test(x) ? x.split('-').reverse().join('/') : x;
+  const tel = String(r.tel).replace(/[^\d+]/g, '');
+  return '<div class="row' + (r.cancel ? ' done' : '') + '" onclick="fp.ui.obert=Object.assign({},fp.ui.obert,{' + r.i + ':' + !ob + '});render()"><div class="t"><div>' + esc(r.nom) + '</div><div class="sub">' + esc(sub) + (r.cancel ? ' · cancel·lada' : '') + '</div></div>' + (r.cancel ? '' : '<b>' + moEur(r.net) + '</b>') + '</div>' +
+    (ob ? '<div class="note">' + (tel.length > 8 ? '<a href="tel:' + tel + '">📞 Telefonar</a>\n' : '') + r.f.slice(0, 24).map((x, k) => x !== '' && x !== '-' && caps[k] ? '<span class="mut">' + esc(caps[k]) + ':</span> ' + esc(val(x)) : '').filter(Boolean).join('\n') + '</div>' : '');
+}
+function moraVista(d) {
+  const rs = moLlig(d); if (!rs) return '<p class="empty">No trobe les columnes del full. Potser han canviat de nom.</p>';
+  const avui = pvISO(new Date()), caps = d.files[0], perData = (a, b) => a.ent < b.ent ? -1 : a.ent > b.ent ? 1 : a.i - b.i;
+  const prox = rs.filter(r => !r.cancel && r.eix >= avui).sort(perData), pend = rs.filter(r => r.pend && r.eix < avui).sort(perData);
+  const anys = [...new Set(rs.map(r => r.ent.slice(0, 4)))].sort().reverse(), any = anys.includes(fp.ui.any) ? fp.ui.any : anys.includes(avui.slice(0, 4)) ? avui.slice(0, 4) : anys[0];
+  const del = rs.filter(r => r.ent.slice(0, 4) === any).sort((a, b) => perData(b, a)), bones = del.filter(r => !r.cancel), suma = k => bones.reduce((s, r) => s + (Number(r[k]) || 0), 0);
+  const linia = (a, b) => '<div class="row" style="cursor:default"><div class="t">' + a + '</div><b>' + b + '</b></div>';
+  let h = '<h2>Pròximes entrades</h2>' + (prox.map(r => moFila(r, caps)).join('') || '<p class="mut">No n\'hi ha cap.</p>');
+  if (pend.length) h += '<h2>Neteges per pagar · ' + pend.length + '</h2>' + pend.map(r => moFila(r, caps)).join('');
+  if (!any) return h;
+  h += '<h2>Resum</h2><div class="tabs">' + anys.map(a => '<button class="' + (a === any ? 'act' : '') + '" onclick="fp.ui.any=\'' + a + '\';render()">' + a + '</button>').join('') + '</div>' +
+    linia('Reserves', bones.length) + linia('Nits', suma('nits')) + linia('Cost de les reserves', moEur(suma('cost'))) + linia('Comissions', moEur(suma('com'))) + linia('Ingrés net estimat', moEur(suma('net'))) +
+    '<p class="mut">Comptat per data d\'entrada, amb les reserves futures i sense les cancel·lades. El net és el del full: no descompta les neteges.</p>';
+  const canc = del.length - bones.length;
+  const mesos = new Map(); (fp.ui.canc ? del : bones).forEach(r => { const k = r.ent.slice(0, 7); mesos.set(k, (mesos.get(k) || []).concat(r)); });
+  mesos.forEach((l, k) => { h += '<h2>' + new Date(k + '-15T12:00').toLocaleDateString('ca-ES', { month: 'long' }) + '</h2>' + l.map(r => moFila(r, caps)).join(''); });
+  return h + (canc ? '<button class="btn sec wide" onclick="fp.ui.canc=!fp.ui.canc;render()">' + (fp.ui.canc ? 'Amagar' : 'Mostrar') + ' les cancel·lades (' + canc + ')</button>' : '');
 }
 
 // ---------- Fitxes (Cases i Vehicles) ----------
@@ -1414,6 +1496,7 @@ function render(keepFocus) {
   const r = location.hash.replace(/^#\/?/, '');
   if (r !== lastRoute) { ui.web = undefined; ui.q = ''; ui.grup = ''; ui.editing = false; ui.rbGrup = ui.rbText = ui.rbImport = ui.rbData = ui.rbNotes = undefined; if (!PRIVADES[p0(r)] && !r.startsWith('edit/')) ui.unlocked = false; lastRoute = r; window.scrollTo(0, 0); }
   if (r !== 'privat') pvTanca();
+  if (r !== 'meu/' + fp.clau) fpTanca();
   const p = r.split('/');
   let h;
   if (!r) h = home();
@@ -1431,6 +1514,7 @@ function render(keepFocus) {
   else if (p[0] === 'f' && FITXES[p[1]]) h = fitxes(p[1]);
   else if (p[0] === 'fitxa') h = fitxa(p[1]);
   else if (p[0] === 'privat') h = privat();
+  else if (p[0] === 'meu') h = meuFull(p[1]);
   else if (p[0] === 'feretes') h = simple('l1', 'Activitats feretes', '');
   else if (p[0] === 'e') { const e = ESPAIS.find(x => x[0] === p[1]), x = espaisNous().find(x => x.dades.lid === p[1]); h = e ? simple(e[0], e[1], 'espais') : x ? simple(x.dades.lid, nice(x.text), 'espais').replace('<h1>', '<h1 onclick="go(\'edit/' + x.id + '\')">') : home(); }
   else if (p[0] === 'llista') { const x = items[p[1]]; h = x ? simple(x.dades.lid, nice(x.text), x.dades.grup === 'menu' ? 'menu' : 'llistes').replace('<h1>', '<h1 onclick="go(\'edit/' + x.id + '\')">') : home(); }
