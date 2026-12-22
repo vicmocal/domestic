@@ -69,6 +69,8 @@ label{display:block;font-size:13px;color:var(--mut);margin:14px 0 6px}
 .duo{display:flex;gap:10px}.duo .btn{flex:1}
 .lock span{font-size:56px;display:block;margin-bottom:10px}
 .mut{color:var(--mut);font-size:14px}
+.row.pvf{color:var(--fg);text-decoration:none}
+.pvd{margin-left:18px}
 .tile.ample{grid-column:span 2;min-height:72px}
 .logo.logo-gen{display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:14px}
 .logo{width:32px;height:32px;border-radius:8px;background:#fff;object-fit:contain;display:block}
@@ -205,6 +207,7 @@ function home() {
     t('menu', '🍽️', 'Menú') +
     t('l/acudits', '😄', 'Acudits', all('acudits').length ? all('acudits').filter(i => i.estat !== 1).length + ' per contar' : '') +
     t('regals', '🎁', 'Regals', '🔒') +
+    t('privat', '🩺', 'Metges i escola', '🔒') +
     t('espais', '📍', 'Espais') +
     t('llistes', '🧳', 'Viatges') +
     t('l/piscina', '🏊', 'Piscina') +
@@ -658,6 +661,91 @@ function privada(sec) {
   return simple(PERSONES[ui.unlocked][sec], t, '').replace('<h1>' + t + '</h1>', '<h1>' + t + ' · ' + esc(ui.unlocked) + '</h1>');
 }
 
+// ---------- Metges i escola (privat de cada persona) ----------
+// No passa pel full compartit: cada persona té el seu script (apps-script/Privat.gs) al seu
+// compte de Google. L'adreça i la clau es guarden només en aquest aparell, i la llista de
+// documents només en memòria mentre la secció està oberta. Mai no va a `items`.
+const PV_NOU = () => ({ url: '', key: '', cred: '', grups: null, tab: 0, q: '', obert: {}, msg: '', treballant: false });
+let pv = PV_NOU(), pvAmagat = 0;
+function pvTanca() { if (pv.grups || pv.treballant) pv = PV_NOU(); }
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) pvAmagat = Date.now();
+  else if (pv.grups && Date.now() - pvAmagat > 5 * 60000) { pvTanca(); render(); }
+});
+async function pvBaixa(url, key) {
+  let j;
+  try { j = await (await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key }) })).json(); }
+  catch (e) { throw new Error(navigator.onLine ? 'No s\'ha pogut llegir el Drive. Revisa l\'adreça.' : 'Sense connexió: aquesta secció necessita internet.'); }
+  if (!j.ok) throw new Error(j.error === 'clau' ? 'La clau no és correcta.' : 'Error del servidor.');
+  if (!Array.isArray(j.grups)) throw new Error('Aquesta adreça no és la de la secció privada.');
+  return j.grups;
+}
+// Fa la feina i, si mentrestant s'ha eixit de la secció, descarta el resultat.
+async function pvFes(f) {
+  const meu = pv; if (meu.treballant) return;
+  meu.treballant = true; meu.msg = ''; render();
+  try { await f(meu); } catch (e) { meu.msg = e && e.name === 'NotAllowedError' ? 'No s\'ha pogut comprovar l\'empremta.' : (e.message || 'Error'); }
+  meu.treballant = false; if (pv === meu) render();
+}
+function pvActiva() {
+  if (!window.PublicKeyCredential) { alert('Aquest mòbil no permet l\'empremta des de l\'app.'); return; }
+  const url = pv.url.trim(), key = pv.key.trim();
+  if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url) || !key) { alert('Falta l\'adreça (acaba en /exec) o la clau.'); return; }
+  return pvFes(async meu => {
+    if (!meu.cred) {
+      const c = await navigator.credentials.create({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), rp: { name: 'DomesTIC' }, user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'metges-escola', displayName: 'Metges i escola' }, pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }], authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged' }, timeout: 60000 } });
+      meu.cred = b64(c.rawId);
+    }
+    const g = await pvBaixa(url, key);
+    LS.set('privat', { url, key, cred: meu.cred });
+    meu.grups = g;
+  });
+}
+function pvObri() {
+  const c = LS.get('privat', null); if (!c) return;
+  return pvFes(async meu => {
+    await navigator.credentials.get({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), allowCredentials: [{ type: 'public-key', id: unb64(c.cred) }], userVerification: 'required', timeout: 60000 } });
+    meu.grups = await pvBaixa(c.url, c.key);
+  });
+}
+function pvLleva() {
+  if (!confirm('Llevar aquesta secció d\'aquest aparell? Els documents del Drive no es toquen.')) return;
+  localStorage.removeItem('dt_privat'); pv = PV_NOU(); render();
+}
+const pvUrl = u => /^https:\/\/(drive|docs)\.google\.com\//.test(u || '') ? esc(u) : '';
+const pvIcona = t => /^image\//.test(t) ? '🖼️' : /pdf/.test(t) ? '📕' : /spreadsheet|sheet/.test(t) ? '📊' : '📄';
+function pvFitxer(f, cami) {
+  const d = f.data ? new Date(f.data).toLocaleDateString('ca-ES') : '', u = pvUrl(f.url);
+  return '<a class="row pvf"' + (u ? ' href="' + u + '" target="_blank" rel="noopener"' : '') + '><span>' + pvIcona(f.tipus || '') + '</span><div class="t"><div>' + esc(f.nom) + '</div><div class="sub">' + esc([cami, d].filter(Boolean).join(' · ')) + '</div></div></a>';
+}
+function pvDocs() {
+  const q = normT(pv.q), g = pv.grups[pv.tab];
+  if (q) {
+    const res = [];
+    pv.grups.forEach(x => x.carpetes.forEach(c => c.fitxers.forEach(f => { if (q.split(' ').every(w => normT(c.nom + ' ' + f.nom).includes(w))) res.push(pvFitxer(f, c.nom)); })));
+    return res.join('') || '<div class="empty">No s\'ha trobat cap document.</div>';
+  }
+  if (!g || !g.carpetes.length) return '<div class="empty">Ací encara no hi ha documents.</div>';
+  return (g.errors ? '<p class="mut">Hi ha ' + g.errors + ' carpetes o documents que no s\'han pogut obrir.</p>' : '') + g.carpetes.map((c, k) => {
+    const id = pv.tab + '-' + k, u = pvUrl(c.url);
+    if (!c.fitxers.length) return u ? '<a class="row pvf" href="' + u + '" target="_blank" rel="noopener"><span>📁</span><div class="t"><div>' + esc(c.nom) + '</div><div class="sub">Obrir la carpeta al Drive</div></div></a>' : '';
+    return '<div class="row" onclick="pv.obert[\'' + id + '\']=!pv.obert[\'' + id + '\'];render()"><span>' + (pv.obert[id] ? '📂' : '📁') + '</span><div class="t"><div>' + esc(c.nom) + '</div></div><span class="mut">' + c.fitxers.length + '</span></div>' +
+      (pv.obert[id] ? '<div class="pvd">' + c.fitxers.map(f => pvFitxer(f, '')).join('') + (u ? '<a class="row pvf mut" href="' + u + '" target="_blank" rel="noopener">Obrir la carpeta al Drive</a>' : '') + '</div>' : '');
+  }).join('');
+}
+function privat() {
+  const t = header('Metges i escola', ''), msg = pv.msg ? '<p class="mut" style="color:var(--warn)">' + esc(pv.msg) + '</p>' : '';
+  if (pv.grups) return t + '<input id="pv_q" type="search" placeholder="Buscar un document" value="' + esc(pv.q) + '" oninput="pv.q=this.value;$(\'#pv_l\').innerHTML=pvDocs()">' +
+    '<div class="tabs" style="margin-top:10px">' + pv.grups.map((g, k) => '<button class="' + (k === pv.tab ? 'act' : '') + '" onclick="pv.tab=' + k + ';pv.q=\'\';render()">' + esc(g.nom) + '</button>').join('') + '</div>' +
+    '<div id="pv_l">' + pvDocs() + '</div><button class="btn del wide" onclick="pvLleva()">Llevar la secció d\'aquest aparell</button>';
+  const dis = pv.treballant ? ' disabled' : '';
+  if (LS.get('privat', null)) return t + '<div class="lock"><span>🔒</span><p class="mut">Només s\'obri amb la teua empremta.</p>' + msg + '<button class="btn wide" onclick="pvObri()"' + dis + '>' + (pv.treballant ? 'Obrint…' : 'Obrir') + '</button></div>';
+  return t + '<div class="lock" style="padding:24px 0 8px"><span>🔒</span><p><b>Encara no està activada en aquest aparell</b></p><p class="mut">Cada persona connecta el seu Drive. L\'adreça i la clau es queden només en aquest mòbil: ningú més veu els teus documents des de l\'app.</p></div>' +
+    '<label>Adreça del teu script privat</label><input id="pv_u" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec" value="' + esc(pv.url) + '" oninput="pv.url=this.value">' +
+    '<label>Clau privada</label><input id="pv_k" autocomplete="off" value="' + esc(pv.key) + '" oninput="pv.key=this.value">' + msg +
+    '<button class="btn wide" onclick="pvActiva()"' + dis + '>' + (pv.treballant ? 'Activant…' : 'Activar amb la meua empremta') + '</button>';
+}
+
 // ---------- Editar ----------
 function edit(id) {
   const i = items[id]; if (!i) return header('No trobat', '') + '<div class="empty">Aquest element ja no existeix.</div>';
@@ -777,6 +865,7 @@ function render(keepFocus) {
   espaisCfg(); menusCfg(); llistesCfg();
   const r = location.hash.replace(/^#\/?/, '');
   if (r !== lastRoute) { ui.web = undefined; ui.q = ''; ui.grup = ''; ui.editing = false; if (!PRIVADES[p0(r)] && !r.startsWith('edit/')) ui.unlocked = false; lastRoute = r; window.scrollTo(0, 0); }
+  if (r !== 'privat') pvTanca();
   const p = r.split('/');
   let h;
   if (!r) h = home();
@@ -790,6 +879,7 @@ function render(keepFocus) {
   else if (p[0] === 'l' && SIMPLE[p[1]]) h = simple(p[1], SIMPLE[p[1]].t, esMenu(p[1]) ? 'menu' : '');
   else if (p[0] === 'llistes') h = lists();
   else if (p[0] === 'espais') h = espais();
+  else if (p[0] === 'privat') h = privat();
   else if (p[0] === 'feretes') h = simple('l1', 'Activitats feretes', '');
   else if (p[0] === 'e') { const e = ESPAIS.find(x => x[0] === p[1]), x = espaisNous().find(x => x.dades.lid === p[1]); h = e ? simple(e[0], e[1], 'espais') : x ? simple(x.dades.lid, nice(x.text), 'espais').replace('<h1>', '<h1 onclick="go(\'edit/' + x.id + '\')">') : home(); }
   else if (p[0] === 'llista') { const x = items[p[1]]; h = x ? simple(x.dades.lid, nice(x.text), x.dades.grup === 'menu' ? 'menu' : 'llistes').replace('<h1>', '<h1 onclick="go(\'edit/' + x.id + '\')">') : home(); }
