@@ -79,13 +79,13 @@ function mon(fulls) {
   const nou = fn => { const t = { getHandlerFunction: () => fn, forSpreadsheet: () => t, onChange: () => t, timeBased: () => t, everyMinutes: () => t, create: () => w.trig.push(t) }; return t; };
   const G = {
     SpreadsheetApp: { openById: () => llibre, flush() {}, CopyPasteType: { PASTE_FORMAT: 'f' } }, PropertiesService: { getScriptProperties: () => props },
-    LockService: { getScriptLock: () => ({ tryLock: () => true, releaseLock() {} }) }, UrlFetchApp: { fetch: post }, Logger: { log: t => w.log.push(t) },
+    LockService: { getScriptLock: () => ({ tryLock: () => !w.agafat, releaseLock() {} }) }, UrlFetchApp: { fetch: post }, Logger: { log: t => w.log.push(t) },
     ScriptApp: { getProjectTriggers: () => w.trig.slice(), deleteTrigger: t => w.trig.splice(w.trig.indexOf(t), 1), newTrigger: nou },
     Utilities: { base64Encode: b => b.toString('base64'), computeDigest: (_, s) => crypto.createHash('md5').update(s).digest(), DigestAlgorithm: {}, Charset: {}, formatDate: iso, parseDate: D }
   };
   const codi = fs.readFileSync(path.join(arrel, 'Vista.gs'), 'utf8')
     .replace("VISTA_LLIBRE = ''", "VISTA_LLIBRE = 'L'").replace("VISTA_APP = ''", "VISTA_APP = 'U'").replace("VISTA_CLAU = ''", "VISTA_CLAU = 'K'");
-  Object.assign(w, new Function(...Object.keys(G), codi + ';return {activarVista,vistaFes_,vistaValor_};')(...Object.values(G)));
+  Object.assign(w, new Function(...Object.keys(G), codi + ';return {activarVista,vistaEnCanviar,vistaCada,vistaFes_,vistaValor_};')(...Object.values(G)));
   let n = 0;
   w.ordre = (d, id) => { id = id || 'o' + (++n); w.app.items[id] = { id, llista: '_ordres', text: '', dades: d, actualitzat: Date.now() + 10 * (++n), esborrat: 0, srv: ++w.app.t }; return id; };
   w.fila = (sh, f) => sh.g[f].map((_, c) => sh.text(f, c));
@@ -154,11 +154,14 @@ const proves = {
     w.passa(0); assert.equal(s.g[4][9].v, 40); assert(w.app.items[a].esborrat);
   },
   'no escriu fora de Vehicles i Cases, ni títols, fórmules o cel·les tapades'() {
-    const c = cases(), s = vehicles(), w = mon([prohibida('Mora'), prohibida('CB'), c, s]);
+    const c = cases(), s = vehicles(); c.g.splice(5, 0, c.g[0].map(() => cel())); // la fila buida d'abans de TOTAL
+    const w = mon([prohibida('Mora'), prohibida('CB'), c, s]);
     const ids = [
       { tab: 'Mora', f: 3, c: 1, nou: 'x', fila: [] }, { tab: 'CB', f: 3, tipus: 'fila', fila: [] }, { tab: 'Cases26', f: 1, c: 1, nou: 'x', fila: w.fila(c, 1) },
       { tab: 'Cases26', f: 4, c: 3, nou: '1', fila: w.fila(c, 4) }, { tab: 'Vehicles', f: 3, c: 0, nou: 'x', fila: w.fila(s, 3) }, { tab: 'Cases26', f: 99, c: 1, nou: 'x' },
-      { tab: 'Cases26', f: 3, c: 3, nou: '5' }, { tab: 'Cases26', f: 4, tipus: 'fila', fila: w.fila(c, 4) }, { tab: 'Cases26', f: 5, tipus: 'fila', fila: w.fila(c, 5) }, {}
+      { tab: 'Cases26', f: 3, c: 3, nou: '5' }, { tab: 'Cases26', f: 4, tipus: 'fila', fila: w.fila(c, 4) }, { tab: 'Cases26', f: 5, tipus: 'fila', fila: w.fila(c, 5) }, {},
+      { tab: 'Cases26', f: 4, c: 1, nou: 'x', fila: w.fila(c, 4) }, { tab: 'Cases26', f: 5, c: 2, nou: '1', fila: w.fila(c, 5) }, { tab: 'Cases26', f: 6, c: 2, nou: '01/01/26', fila: w.fila(c, 6) },
+      { tab: 'Cases26', f: 2, c: 0, nou: ' ', fila: w.fila(c, 2) }
     ].map(d => w.ordre(d));
     w.passa(0); ids.forEach(i => assert(w.app.items[i].dades.error, i)); assert.equal(c.escrits + s.escrits, 0);
   },
@@ -185,11 +188,18 @@ const proves = {
     w.ordre({ tab: 'Vehicles', f: 2, tipus: 'fila', fila: f2 }); w.ordre({ tab: 'Vehicles', f: 4, tipus: 'fila', fila: f4 }); w.ordre({ tab: 'Vehicles', f: 4, c: 9, nou: '16', fila: f4 }); w.passa(0);
     assert.equal(s.g.length, 8); assert.equal(s.g[5][0].v, 'Moto'); assert.equal(s.g[5][9].v, 16); assert.equal(s.g[4][8].v, '');
   },
+  'canvis seguits al llibre: no fan cua i no se\'n perd cap'() {
+    const s = vehicles(), w = mon([s]); w.vistaEnCanviar(); const v = () => w.app.items['vista-Vehicles'].dades.files[2][8][0];
+    s.g[2][8].v = 'A'; w.enEnviar = () => { w.enEnviar = null; s.g[2][8].v = 'B'; w.agafat = true; w.vistaEnCanviar(); w.vistaEnCanviar(); w.agafat = false; };
+    w.vistaEnCanviar(); assert.equal(v(), 'B'); assert(!w.props.VISTA_FALTA);
+    s.g[2][8].v = 'C'; w.agafat = true; w.vistaEnCanviar(); w.agafat = false; w.vistaCada(); assert.equal(v(), 'C');
+    s.g[2][8].v = 'D'; w.talla = true; assert.throws(w.vistaEnCanviar); w.talla = false; w.vistaCada(); assert.equal(v(), 'D');
+  },
   'valors: el que s\'entén i el que no'() {
     const v = mon([]).vistaValor_, d = (t, f) => { const r = v(t, f, 'UTC'); return r.error ? 'E' : r.v instanceof Date ? iso(r.v) : r.v; };
     [['05/01/26', 'dd/MM/yy', '2026-01-05'], ['5-1-2026', 'dd/MM/yy', '2026-01-05'], ['02/27', 'MM/yy', '2027-02-28'], ['31/02/26', 'dd/MM/yy', 'E'], ['13/27', 'MM/yy', 'E'], ['', 'dd/MM/yy', ''], ['-', '#,##0.00 €', '-'],
       ['57 €', '#,##0.00 €', 57], ['1.234,5', '#,##0.00 €', 1234.5], ['12.50', '#,##0.00 €', 12.5], ['molt', '#,##0.00 €', 'E'], ['164.000 km', '#,##0', 164000], ['propera', '#,##0', 'propera'],
-      ['=1+1', 'General', "'=1+1"], ['+34 600', 'General', "'+34 600"], ['Oli. Filtre', 'General', 'Oli. Filtre'], ['12/05', 'General', "'12/05"]].forEach(([t, f, r]) => assert.strictEqual(d(t, f), r, t + ' ' + f));
+      ['=1+1', 'General', "'=1+1"], ['+34 600', 'General', "'+34 600"], ['Oli. Filtre', 'General', 'Oli. Filtre'], ['12/05', 'General', "'12/05"], ['09/03/26', 'General', '2026-03-09']].forEach(([t, f, r]) => assert.strictEqual(d(t, f), r, t + ' ' + f));
   },
   'fulla gran: es partix, i els trossos que sobren s\'esborren'() {
     const s = vehicles(), w = mon([s]); for (let i = 0; i < 900; i++) s.g.push(s.g[4].map((_, c) => cel('text llarg ' + i + ' ' + c)));

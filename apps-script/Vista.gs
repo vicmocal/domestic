@@ -25,20 +25,29 @@ function activarVista() {
     Object.keys(P.getProperties()).forEach(function (k) { if (/^VISTA_M_/.test(k)) P.setProperty(k, ''); });
     ScriptApp.newTrigger('vistaEnCanviar').forSpreadsheet(llibre).onChange().create();
     ScriptApp.newTrigger('vistaCada').timeBased().everyMinutes(5).create();
-    if (!vistaAmbPany_(true)) throw new Error('hi havia una altra còpia en marxa; torna-ho a executar');
+    if (!vistaAmbPany_(true, 25000)) throw new Error('hi havia una altra còpia en marxa; torna-ho a executar');
     Logger.log('Vehicles i Cases: activat. L\'app ja ensenya les fulles del llibre.');
   } catch (e) {
     Logger.log('Vehicles i Cases: NO activat (' + (e && e.message || e) + ')');
   }
 }
-function vistaEnCanviar() { vistaAmbPany_(true); }
+function vistaEnCanviar() { vistaAmbPany_(true, 500); }
 // Cada cinc minuts mira si hi ha canvis fets a l'app. La còpia sencera, una vegada cada hora: els canvis
 // del llibre ja els porta vistaEnCanviar, i Google limita els minuts al dia que poden treballar els activadors.
-function vistaCada() { vistaAmbPany_(new Date().getMinutes() < 5); }
-function vistaAmbPany_(copia) {
-  var lock = LockService.getScriptLock();
-  if (!lock.tryLock(25000)) return false;
-  try { vistaFes_(null, copia); return true; } finally { lock.releaseLock(); }
+function vistaCada() { vistaAmbPany_(new Date().getMinutes() < 5, 500); }
+/** Una sola còpia alhora. Qui troba el pany agafat no fa cua: deixa apuntat que falta copiar i ho fa qui el té, o vistaCada. */
+function vistaAmbPany_(copia, espera) {
+  var P = PropertiesService.getScriptProperties(), lock = LockService.getScriptLock(), falta = 'VISTA_FALTA';
+  if (!lock.tryLock(espera)) { if (copia) P.setProperty(falta, '1'); return false; }
+  try {
+    for (var volta = 0; volta < 2; volta++) {
+      copia = !!P.getProperty(falta) || (copia && !volta);
+      if (volta && !copia) break;
+      P.deleteProperty(falta);
+      try { vistaFes_(null, copia); } catch (e) { if (copia) P.setProperty(falta, '1'); throw e; }
+    }
+    return true;
+  } finally { lock.releaseLock(); }
 }
 
 function vistaFes_(llibre, copia) {
@@ -185,9 +194,12 @@ function vistaAplica_(llibre, o, tocades, repetida) {
   var ara = sh.getRange(f + 1, 1, 1, sh.getLastColumn()).getDisplayValues()[0], salta = o.salta || [];
   var igual = Array.isArray(o.fila) && ara.every(function (t, i) { return salta.indexOf(i) >= 0 || tocades[[o.tab, f, i]] || (repetida && i === c) || t === String(o.fila[i] === null || o.fila[i] === undefined ? '' : o.fila[i]); });
   if (!igual) return 'Aquesta fila ha canviat al llibre mentrestant. Mira com està ara i torna-ho a escriure.';
-  if (o.tipus === 'fila') return vistaFilaNova_(sh, cfg, f);
+  var bloc = vistaBloc_(sh, cfg, f);
+  if (!bloc) return 'Aquesta fila no és de cap bloc: canvia-la al llibre.';
+  if (o.tipus === 'fila') return vistaFilaNova_(sh, bloc);
   var cel = sh.getRange(f + 1, c + 1);
   if (cel.isPartOfMerge()) { var m = cel.getMergedRanges()[0]; if (m.getRow() !== f + 1 || m.getColumn() !== c + 1) return 'Aquesta cel·la forma part d\'una altra.'; }
+  if (c === 0 && !String(o.nou || '').trim()) return 'El nom no es pot deixar buit.';
   if (cel.getFormula()) return 'Aquesta cel·la es calcula sola.';
   var x = vistaValor_(String(o.nou === undefined ? '' : o.nou).trim(), cel.getNumberFormat(), llibre.getSpreadsheetTimeZone());
   if (x.error) return x.error;
@@ -199,7 +211,7 @@ function vistaAplica_(llibre, o, tocades, repetida) {
 function vistaValor_(t, format, tz) {
   if (t === '' || t === '-') return { v: t };
   var m, d;
-  if (/y/i.test(format)) {
+  if (/y/i.test(format) || (format !== '@' && /^\d{1,2}\/\d{1,2}\/(\d{2}|\d{4})$/.test(t))) {
     if ((m = t.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2}|\d{4})$/))) d = [m[3], +m[2], +m[1]];
     else if ((m = t.match(/^(\d{1,2})[\/.-](\d{2}|\d{4})$/))) d = [m[2], +m[1], 0]; // només mes: l'últim dia, com al llibre
     if (d) {
@@ -214,15 +226,18 @@ function vistaValor_(t, format, tz) {
   if (/€/.test(format)) return { error: '«' + t + '» no és un import.' };
   return { v: /^[=+\-@']|^[\d\s.,:\/%]+$/.test(t) ? "'" + t : t }; // text tal com està, mai una fórmula
 }
-/** Afig una fila buida al final del bloc, per dins, perquè cresquen les sumes i les cel·les combinades. */
-function vistaFilaNova_(sh, cfg, f) {
-  var n = vistaFiles_(sh), nc = sh.getLastColumn(), A = sh.getRange(1, 1, n, Math.max(cfg.acumulat || 1, 1)).getDisplayValues();
-  var ini = f, fi, x;
-  if (cfg.acumulat && /^acumulat$/i.test(A[f][cfg.acumulat - 1])) return 'Tria una fila de dins del bloc.';
+/** Primera i última fila (base 0) del bloc on està la fila f, sense comptar «Acumulat». Res si no és dins de cap bloc. */
+function vistaBloc_(sh, cfg, f) {
+  var n = vistaFiles_(sh), k = cfg.acumulat || 1, A = sh.getRange(1, 1, n, k).getDisplayValues(), ini = f, fi;
+  var acumulat = function (i) { return !!cfg.acumulat && /^acumulat$/i.test(A[i][k - 1].trim()); };
   while (ini > 2 && !A[ini][0]) ini--;
-  if (!A[ini][0] || /^total$/i.test(A[ini][0])) return 'Tria una fila de dins del bloc.';
-  for (fi = ini; fi + 1 < n && !A[fi + 1][0] && !(cfg.acumulat && /^acumulat$/i.test(A[fi + 1][cfg.acumulat - 1])); ) fi++;
-  if (f > fi) return 'Tria una fila de dins del bloc.';
+  if (!A[ini][0] || /^total$/i.test(A[ini][0].trim())) return null;
+  for (fi = ini; fi + 1 < n && !A[fi + 1][0] && !acumulat(fi + 1);) fi++;
+  return f > fi ? null : { ini: ini, fi: fi };
+}
+/** Afig una fila buida al final del bloc, per dins, perquè cresquen les sumes i les cel·les combinades. */
+function vistaFilaNova_(sh, bloc) {
+  var nc = sh.getLastColumn(), ini = bloc.ini, fi = bloc.fi, x;
   if (fi === ini) return 'Aquest bloc només té una fila: afig-ne una al llibre.';
   sh.insertRowsBefore(fi + 1, 1); // la nova queda penúltima: s'hi puja l'última i la buida queda al final
   for (x = 1; x <= nc; x++) {
