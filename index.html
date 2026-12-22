@@ -1099,7 +1099,7 @@ const fxEls = (k, id) => all(k + '-el').filter(e => (e.dades || {}).fitxa === id
 const fxAvui = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12); };
 const fxDies = data => Math.round((new Date(data + 'T12:00') - fxAvui()) / 864e5);
 const fxISO = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-const fxData = data => new Date(data + 'T12:00').toLocaleDateString('ca', { day: 'numeric', month: 'short', year: 'numeric' });
+const fxData = data => isNaN(new Date(data + 'T12:00')) ? String(data) : new Date(data + 'T12:00').toLocaleDateString('ca', { day: 'numeric', month: 'short', year: 'numeric' });
 const fxColor = n => n < 0 ? '#c0392b' : n <= FX_AVIS ? '#e0761e' : '#2f7d5b';
 function fxQuan(n) { return n < -1 ? 'vençut fa ' + -n + ' dies' : n === -1 ? 'va vèncer ahir' : n === 0 ? 'hui' : n === 1 ? 'demà' : n < 60 ? 'en ' + n + ' dies' : 'en ' + Math.round(n / 30.4) + ' mesos'; }
 // Suma mesos sense passar-se de mes: 31 de gener + 1 mes = 28 (o 29) de febrer.
@@ -1210,13 +1210,17 @@ function rbGuarda(fid, id) {
   const altre = g === 'IBI' && all(ll).find(e => e.id !== id && e.seccio === 'Rebuts' && e.dades.fitxa === fid && e.dades.grup === 'IBI' && rbExercici(e) === rbExercici({ dades }));
   if (altre) { alert('Ja hi ha un IBI d\'eixe any: obri\'l i canvia\'n l\'import.'); return; }
   const text = g === 'Altres' ? ui.rbText.trim() : g;
-  if (vell) { Object.assign(vell, { text, notes: ui.rbNotes, dades }); save(vell); } else create(ll, text, { seccio: 'Rebuts', notes: ui.rbNotes, dades });
+  // Canviar de concepte és canviar de columna al full: es lleva d'una i s'apunta com a nou en l'altra.
+  if (vell && vell.dades.grup !== g) {
+    vell.esborrat = 1; mark(vell);
+    create(ll, text, { seccio: 'Rebuts', notes: ui.rbNotes, dades });
+  } else if (vell) { Object.assign(vell, { text, notes: ui.rbNotes, dades }); save(vell); } else create(ll, text, { seccio: 'Rebuts', notes: ui.rbNotes, dades });
   history.back();
 }
 function fxFila(e, s) {
   const d = e.dades, url = /^https:\/\//.test(d.url || '') ? d.url : '';
   const tel = (d.tel || '').replace(/[^\d+]/g, '');
-  const sub = [d.tel || '', d.km ? fxEur(d.km).replace('€', 'km') : '', s === 'Historial' && d.import !== undefined && d.import !== '' ? fxEur(d.import) : '', d.data ? fxData(d.data) : s === 'Venciments' ? 'Sense data' : '', e.notes.replace(/\s+/g, ' ').slice(0, 90)].filter(Boolean).join(' · ');
+  const sub = [d.tel || '', Number(d.km) ? fxEur(d.km).replace('€', 'km') : '', s === 'Historial' && d.import !== undefined && d.import !== '' ? fxEur(d.import) : '', d.data ? fxData(d.data) : s === 'Venciments' ? 'Sense data' : '', e.notes.replace(/\s+/g, ' ').slice(0, 90)].filter(Boolean).join(' · ');
   return '<div class="row ' + (s === 'Tasques' && e.estat === 1 ? 'on done' : '') + '" onclick="go(\'edit/' + e.id + '\')">' +
     (s === 'Tasques' ? '<div class="chk" onclick="event.stopPropagation();toggleDone(\'' + e.id + '\')">' + (e.estat === 1 ? '✓' : '') + '</div>' : '') +
     '<div class="t"><div>' + esc(e.text) + (d.valor ? ': <b>' + esc(d.valor) + '</b>' : '') + '</div>' + (sub ? '<div class="sub">' + esc(sub) + '</div>' : '') + '</div>' +
@@ -1302,7 +1306,7 @@ function saveEdit(id, stay) {
   i.dades = Object.assign({}, i.dades);
   for (const k of ['qui', 'data', 'dia', 'tenda', 'lloc', 'icona', 'valor', 'cada', 'url', 'tel']) if (v('#e_' + k) !== undefined) i.dades[k] = v('#e_' + k);
   if (v('#e_pren') !== undefined) i.dades.pren = v('#e_pren').trim();
-  for (const k of ['import', 'km']) if (v('#e_' + k) !== undefined) { const n = fxSencer(v('#e_' + k)); if (n === undefined) delete i.dades[k]; else i.dades[k] = n; }
+  for (const k of ['import', 'km']) if (v('#e_' + k) !== undefined) { const n = fxSencer(v('#e_' + k)); if (n !== undefined) i.dades[k] = n; else if (!v('#e_' + k).trim()) delete i.dades[k]; }
   if (v('#e_ing') !== undefined) i.dades.ing = partIngs(v('#e_ing'));
   ui.editing = false; save(i); if (!stay) history.back();
 }
