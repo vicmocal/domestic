@@ -262,7 +262,7 @@ function home() {
     t('l/acudits', '😄', 'Acudits', all('acudits').length ? all('acudits').filter(i => i.estat !== 1).length + ' per contar' : '') +
     t('regals', '🎁', 'Regals', '', true) +
     t('privat', '🩺', 'Metges i escola', '', true) +
-    fpLlista().map(f => b('fpEntra(\'' + f.clau + '\')', esc(f.ic || '📄'), esc(f.nom), '', true)).join('') +
+    fpLlista().map(f => b('fpEntra(\'' + f.clau + '\')', esc(f.ic || '📄'), esc(f.nom), f.clau === 'mora' && Number(LS.get('mora_avisos', 0)) ? bombolla(Number(LS.get('mora_avisos', 0)), '#e0761e', 'Avisos') : '', true)).join('') +
     Object.keys(FITXES).map(k => t('f/' + k, FITXES[k].ic, FITXES[k].t, fitxesAvis(k))).join('') +
     t('espais', '📍', 'Espais') +
     t('llistes', '🧳', 'Viatges') +
@@ -1178,7 +1178,7 @@ function pvObri() {
 }
 function pvLleva() {
   if (!confirm('Llevar aquesta secció d\'aquest aparell? Els documents del Drive no es toquen.')) return;
-  localStorage.removeItem('dt_privat'); pv = PV_NOU(); render();
+  ['dt_privat', 'dt_mora_avisos', 'dt_mora_cridats'].forEach(k => localStorage.removeItem(k)); pv = PV_NOU(); render();
 }
 const pvUrl = u => /^https:\/\/(drive|docs)\.google\.com\//.test(u || '') ? esc(u) : '';
 const pvIcona = t => /^image\//.test(t) ? '🖼️' : /pdf/.test(t) ? '📕' : /spreadsheet|sheet/.test(t) ? '📊' : '📄';
@@ -1655,7 +1655,7 @@ function meuFull(clau, sub) {
 const moEur = n => (Number(n) || 0).toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+,)/g, '.') + ' €';
 function moLlig(d) {
   const cap = (d.files[0] || []).map(x => normT(String(x))), col = n => cap.findIndex(c => c.startsWith(n));
-  const C = { ent: col('data entrada'), eix: col('data eixida'), nits: col('nits'), nom: col('nom'), tel: col('telefon'), cost: col('cost'), com: col('comissio'), net: col('ingres net'), pers: col('persones'), canal: col('altres'), rev: col('revisar') };
+  const C = { ent: col('data entrada'), eix: col('data eixida'), nits: col('nits'), nom: col('nom'), tel: col('telefon'), cost: col('cost'), com: col('comissio'), net: col('ingres net'), pers: col('persones'), canal: col('altres'), rev: col('revisar'), adults: col('adults'), missatge: col('missatge'), num: col('num. reserva') };
   C.neteja = C.pers - 1; // la columna de la neteja (import pagat o NO) va just abans de Persones
   if ([C.ent, C.eix, C.nom, C.cost, C.net, C.neteja].some(c => c < 0)) return null;
   const v = (f, k) => C[k] < 0 || f[C[k]] === undefined ? '' : f[C[k]];
@@ -1665,6 +1665,33 @@ function moLlig(d) {
     r.pend = !r.cancel && normT(String(r.neteja)) === 'no';
     return r;
   });
+}
+// Avisos de les pròximes entrades: cridar si són 5 o més adults (l'apartament és xicotet) i missatge sense enviar (Missatge
+// que no és «Sí»). La crida es marca en l'app i es recorda només en aquest mòbil, pel número de reserva; també val escriure
+// «cridat» a Revisar. El missatge es marca al full. Per a l'inici es guarda només el nombre d'avisos, sense cap dada.
+const MO_ADULTS = 5;
+const moId = r => String(r.num || r.ent + '/' + r.eix);
+function moAvisos(rs, avui) {
+  const fets = LS.get('mora_cridats', {}), l = rs.filter(r => !r.cancel && r.ent >= avui).sort(moPerData);
+  const crida = l.filter(r => (Number(r.adults) || (r.adults === '' ? Number(r.pers) : 0)) >= MO_ADULTS && !fets[moId(r)] && !/cridat|cridada|trucat|trucada/.test(normT(String(r.rev))));
+  const missatge = l.filter(r => normT(String(r.missatge)) !== 'si');
+  return { crida, missatge, n: crida.length + missatge.length };
+}
+function moCridat(id) {
+  const rs = fp.d && moLlig(fp.d); if (!rs) return;
+  const avui = pvISO(new Date()), vius = new Set(rs.filter(r => r.eix >= avui).map(moId)), fets = LS.get('mora_cridats', {});
+  Object.keys(fets).forEach(k => { if (!vius.has(k)) delete fets[k]; });
+  if (fets[id]) delete fets[id]; else fets[id] = 1;
+  LS.set('mora_cridats', fets); render();
+}
+function moAvisosHtml(a, d) {
+  if (!a.n) return '';
+  const dia = x => new Date(x + 'T12:00').toLocaleDateString('ca-ES', { day: 'numeric', month: 'short' }), url = fpUrl(MO_PESTANYA), bt = 'class="btn sec" style="background:var(--bg);padding:8px 12px;font-size:14px;text-decoration:none;white-space:nowrap"';
+  const col = String.fromCharCode(65 + d.files[0].findIndex(x => normT(String(x)).startsWith('missatge')));
+  const fila = (r, sub, botons) => '<div class="row" style="cursor:default"><div class="t"><div>' + esc(r.nom) + '</div><div class="sub">' + dia(r.ent) + ' · ' + esc(sub) + '</div></div>' + botons + '</div>';
+  return '<div class="pvp" style="margin-bottom:14px">' +
+    (a.crida.length ? '<b>📞 Cridar: l\'apartament és xicotet</b>' + a.crida.map(r => { const tel = String(r.tel).replace(/[^\d+]/g, ''); return fila(r, (r.adults || r.pers) + (r.adults ? ' adults' : ' persones') + (tel.length > 8 ? '' : ' · falta el telèfon'), (tel.length > 8 ? '<a ' + bt + ' href="tel:' + tel + '">Cridar</a>' : '') + '<button ' + bt + ' data-k="' + esc(moId(r)) + '" onclick="moCridat(this.dataset.k)">Fet</button>'); }).join('') : '') +
+    (a.missatge.length ? '<b' + (a.crida.length ? ' style="display:block;margin-top:12px"' : '') + '>✉️ Missatge sense enviar</b>' + a.missatge.map(r => fila(r, 'quan l\'envies, posa «Sí» a l\'Excel', url ? '<a ' + bt + ' href="' + esc(url + '&range=' + col + (r.i + 2)) + '" target="_blank" rel="noopener">Excel</a>' : '')).join('') : '') + '</div>';
 }
 function moFila(r, caps, valor) {
   const ob = (fp.ui.obert || {})[r.i], dia = x => /^\d{4}-/.test(x) ? new Date(x + 'T12:00').toLocaleDateString('ca-ES', { day: 'numeric', month: 'short' }) : '?';
@@ -1682,11 +1709,12 @@ function moraVista(d, sub) {
   if (sub === 'full' || (!rs && !MO_SUBS[sub])) return (rs ? '' : '<p class="empty">No trobe les columnes del full. Potser han canviat de nom.</p>') + moFulla(d.files);
   if (!rs) return '<p class="empty">No trobe les columnes del full. Potser han canviat de nom.</p>';
   const avui = pvISO(new Date()), caps = d.files[0], prox = rs.filter(r => !r.cancel && r.eix >= avui).sort(moPerData);
-  if (sub === 'entrades') return prox.map(r => moFila(r, caps)).join('') || '<p class="empty">No n\'hi ha cap.</p>';
+  const av = moAvisos(rs, avui); LS.set('mora_avisos', av.n);
+  if (sub === 'entrades') return moAvisosHtml(av, d) + prox.map(r => moFila(r, caps)).join('') || '<p class="empty">No n\'hi ha cap.</p>';
   if (sub === 'neteges') return moNeteges(moDeute(d, rs, avui), caps);
   if (sub === 'resum') return moResum(rs, caps, avui);
   const t = moDeute(d, rs, avui), n = t.neteges.length + t.altres.length, peu = { full: '', entrades: prox.length ? prox.length + (prox.length === 1 ? ' reserva' : ' reserves') : 'Cap', neteges: n ? moEur(t.total) : 'Res pendent', resum: '' };
-  return '<div class="grid">' + Object.keys(MO_SUBS).map(k => '<button class="tile" onclick="go(\'meu/mora/' + k + '\')"><span>' + MO_SUBS[k][0] + '</span><div>' + MO_SUBS[k][1] + (peu[k] ? '<br><small>' + peu[k] + '</small>' : '') + '</div></button>').join('') + '</div>';
+  return moAvisosHtml(av, d) + '<div class="grid">' + Object.keys(MO_SUBS).map(k => '<button class="tile" onclick="go(\'meu/mora/' + k + '\')"><span>' + MO_SUBS[k][0] + '</span><div>' + MO_SUBS[k][1] + (peu[k] ? '<br><small>' + peu[k] + '</small>' : '') + '</div></button>').join('') + '</div>';
 }
 // El que es deu de les neteges: les estades ja acabades amb un «NO», al preu de l'última neteja pagada, i el requadre
 // «Altres pagaments pendents» del full, si hi és (davall del títol: concepte, import i data; sense import = per confirmar).
