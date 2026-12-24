@@ -53,6 +53,7 @@ header h1{font-size:20px;font-weight:600;margin:0;flex:1;white-space:nowrap;over
 .chk{width:24px;height:24px;border-radius:50%;border:2px solid #c7c7cc;flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font-size:14px}
 .on .chk{background:var(--acc);border-color:var(--acc)}
 .done .t{color:var(--mut);text-decoration:line-through}
+.imp .t>div:first-child{font-weight:600}
 h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin:22px 0 4px;font-weight:600}
 input,textarea,select{width:100%;font:inherit;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--soft);color:var(--fg)}
 textarea{min-height:140px;resize:vertical}
@@ -222,6 +223,8 @@ const SHOPS = { poblet: 'Compra Poblet', beni: 'Compra Beni' };
 const SECS = ['Fruita i verdura', 'Per a picar', 'Fresc: carn, peix i pa', 'Despensa', 'Higiene', 'Begudes', 'Neteja', 'Esmorzar i làctics', 'Embotit i formatge', 'Altres'];
 const SIMPLE = {
   // ara: la marca vol dir «es pot fer ara» (no «feta»); les fetes s'esborren.
+  // dalt: marcada = important (va dalt i destacada); sense marca = idees per a més endavant. Les noves naixen dalt i marcades.
+  l1: { t: 'Activitats feretes', check: true, dalt: true },
   tasques: { t: 'Tasques', check: true, data: true, ordre: true, ara: true },
   'tasques-vero': { t: 'Tasques', check: true, data: true, ordre: true, ara: true },
   converses: { t: 'Converses', check: true, ordre: true, ara: true },
@@ -532,7 +535,8 @@ function simple(l, title, back) {
   const c = SIMPLE[l] || { t: title, check: true };
   let list = all(l).filter(veig);
   const done = list.filter(i => i.estat === 1).length;
-  if (c.check && !c.ara && !ui.showDone) list = list.filter(i => i.estat !== 1);
+  if (c.check && !c.ara && !c.dalt && !ui.showDone) list = list.filter(i => i.estat !== 1);
+  if (c.dalt) list.sort((a, b) => ((b.estat === 1) - (a.estat === 1)) || (a.pos - b.pos));
   const q = ui.q.trim().toLowerCase();
   if (q) list = list.filter(i => (i.text + ' ' + i.notes + ' ' + i.seccio).toLowerCase().includes(q));
   let h = header(c.t || title, back);
@@ -558,7 +562,8 @@ function simple(l, title, back) {
   }
   if (!list.length && !avis && !(c.dia && q)) h += '<div class="empty">' + (q ? 'Res amb «' + esc(ui.q) + '». Prem + per afegir-ho.' : 'Res per ací.') + '</div>';
   if (c.ara && list.length) h += '<p class="mut">✓ es pot fer ara · ○ recordatori' + (c.ull ? ' · 👁 la veu la resta' : '') + '. ' + (l.startsWith('converses') ? 'Quan l\'hages tinguda, obri-la i esborra-la.' : 'Quan l\'acabes, obri-la i esborra-la.') + '</p>';
-  if (c.check && !c.ara && done) h += '<button class="btn sec wide" onclick="ui.showDone=!ui.showDone;render()">' + (ui.showDone ? 'Amagar' : 'Mostrar') + ' els fets (' + done + ')</button>';
+  if (c.dalt && list.length) h += '<p class="mut">✓ important, va dalt · ○ idea per a més endavant.</p>';
+  if (c.check && !c.ara && !c.dalt && done) h += '<button class="btn sec wide" onclick="ui.showDone=!ui.showDone;render()">' + (ui.showDone ? 'Amagar' : 'Mostrar') + ' els fets (' + done + ')</button>';
   return h;
 }
 function rowSimple(i, c) {
@@ -567,7 +572,7 @@ function rowSimple(i, c) {
   if (i.dades && i.dades.data) sub.push(new Date(i.dades.data + 'T12:00').toLocaleDateString('ca', { day: 'numeric', month: 'short' }));
   if (i.notes && !c.stamp) sub.push(i.notes.replace(/\s+/g, ' ').slice(0, 70));
   const drag = c.ordre && !ui.q.trim() && (i.estat !== 1 || c.ara);
-  return '<div class="row ' + (i.estat === 1 && c.check ? (c.ara ? 'on' : 'on done') : '') + '" data-id="' + i.id + '" onclick="go(\'edit/' + i.id + '\')">' +
+  return '<div class="row ' + (i.estat === 1 && c.check ? (c.dalt ? 'on imp' : c.ara ? 'on' : 'on done') : '') + '" data-id="' + i.id + '" onclick="go(\'edit/' + i.id + '\')">' +
     (c.check ? '<div class="chk" onclick="event.stopPropagation();toggleDone(\'' + i.id + '\')">' + (i.estat === 1 ? '✓' : '') + '</div>' : '') +
     '<div class="t"><div>' + esc(i.text) + '</div>' + (sub.length ? '<div class="sub">' + esc(sub.join(' · ')) + '</div>' : '') +
     (c.ull && i.dades && i.dades.passat ? '<div class="sub passat">↪️ Passat per ' + esc(dpNom(i.dades.passat)) + '</div>' : '') + '</div>' +
@@ -606,7 +611,8 @@ function reorder(ids) {
   persist(); render(); later();
 }
 function mark(i) { i.actualitzat = Date.now(); items[i.id] = i; pending[i.id] = JSON.parse(JSON.stringify(i)); }
-function toggleDone(id) { const i = items[id]; i.estat = i.estat === 1 ? 0 : 1; save(i); }
+const posDalt = l => all(l).reduce((m, x) => Math.min(m, x.pos || 0), 0) - 10;
+function toggleDone(id) { const i = items[id]; i.estat = i.estat === 1 ? 0 : 1; if (i.estat === 1 && SIMPLE[i.llista] && SIMPLE[i.llista].dalt) i.pos = posDalt(i.llista); save(i); }
 // Menús: el plat s'escull del llistat de Menjars; si no hi és, es crea també a Menjars.
 const normT = t => (t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
 const nomPlat = t => t.replace(/_[^_\s]*\d{2}$/, '').trim();
@@ -674,6 +680,7 @@ function addSimple(l) {
   if (SIMPLE[l] && SIMPLE[l].grup && ui.grup) extra.seccio = ui.grup;
   if (SIMPLE[l] && SIMPLE[l].stamp) extra.dades = { data: new Date().toISOString().slice(0, 10) };
   if (SIMPLE[l] && SIMPLE[l].ull && !esMeua(l)) extra.dades = Object.assign({}, extra.dades, { vis: true });
+  if (SIMPLE[l] && SIMPLE[l].dalt) { extra.estat = 1; extra.pos = posDalt(l); }
   if (REGALS_LL.includes(l) && !ui.grup) { const p = prompt('Per a qui és?'); if (!p) return; extra.seccio = p.trim(); }
   create(l, v, extra); ui.q = ''; render();
   const el = $('#nou'); if (el) el.focus();
