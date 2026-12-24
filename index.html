@@ -230,7 +230,6 @@ const SIMPLE = {
   converses: { t: 'Converses', check: true, ordre: true, ara: true },
   'converses-vero': { t: 'Converses', check: true, ordre: true, ara: true },
   acudits: { t: 'Acudits', check: true },
-  piscina: { t: 'Piscina', check: true, data: true, stamp: true },
   regals: { t: 'Regals', check: true, grup: 'Persona' },
   'regals-vero': { t: 'Regals', check: true, grup: 'Persona' },
   receptes: { t: 'Menjars', check: false, grup: 'Categoria' },
@@ -243,7 +242,6 @@ const SIMPLE = {
   l4: { t: 'Cerves', check: false, maps: true }
 };
 function mapsUrl(i) { const q = (i.dades && i.dades.lloc) || [i.text.replace(/^\(\w+\)\s*/, ''), i.seccio === 'Beni' ? 'Benimaclet' : i.seccio === 'Altres' ? '' : i.seccio, 'València'].filter(Boolean).join(', '); return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q); }
-const WIP = ['piscina'];
 const DIES = ['Dilluns', 'Dimarts', 'Dimecres', 'Dijous', 'Divendres', 'Dissabte', 'Diumenge'];
 let ui = { q: '', showDone: false, grup: '', unlocked: false, cmOff: {}, cmShop: '' };
 
@@ -270,7 +268,7 @@ function home() {
     t('llencols', '🛏️', 'Llençols i tovalloles', llBombolla()) +
     t('espais', '📍', 'Espais') +
     t('llistes', '🧳', 'Viatges') +
-    t('l/piscina', '🏊', 'Piscina') +
+    t('l/piscina', '🏊', 'Piscina', piBombolla()) +
     t('feretes', '🧸', 'Activitats feretes') + '</div>';
 }
 
@@ -549,7 +547,7 @@ function simple(l, title, back) {
   h += '<div class="add"><input id="nou" placeholder="' + (c.grup ? 'Afegir o buscar…' : 'Afegir…') + '" value="' + esc(ui.q) + '" oninput="ui.q=this.value;ui.crear=false;render(true)" onkeydown="if(event.key===\'Enter\')addSimple(\'' + l + '\')" autocomplete="off"><button class="btn" onclick="addSimple(\'' + l + '\')">+</button></div>';
   if (c.dia && q) h += menuSuggest(l);
   if (c.dia && !q && list.length) h += '<button class="btn sec wide" style="margin:4px 0 8px" onclick="ui.cmOff={};ui.cmShop=\'\';go(\'acompra/' + l + '\')">🛒 Passar a la compra</button>';
-  const avis = q ? '' : llTasca(l);
+  const avis = q ? '' : avisosTasques(l).join('');
   h += avis;
   if (c.dia) {
     for (const d of DIES) { const a = list.filter(i => i.dades && i.dades.dia === d); if (a.length) h += '<h2>' + d + '</h2>' + a.map(i => rowSimple(i, c)).join(''); }
@@ -570,7 +568,7 @@ function rowSimple(i, c) {
   const sub = [];
   if (i.dades && i.dades.qui) sub.push(i.dades.qui);
   if (i.dades && i.dades.data) sub.push(new Date(i.dades.data + 'T12:00').toLocaleDateString('ca', { day: 'numeric', month: 'short' }));
-  if (i.notes && !c.stamp) sub.push(i.notes.replace(/\s+/g, ' ').slice(0, 70));
+  if (i.notes) sub.push(i.notes.replace(/\s+/g, ' ').slice(0, 70));
   const drag = c.ordre && !ui.q.trim() && (i.estat !== 1 || c.ara);
   return '<div class="row ' + (i.estat === 1 && c.check ? (c.dalt ? 'on imp' : c.ara ? 'on' : 'on done') : '') + '" data-id="' + i.id + '" onclick="go(\'edit/' + i.id + '\')">' +
     (c.check ? '<div class="chk" onclick="event.stopPropagation();toggleDone(\'' + i.id + '\')">' + (i.estat === 1 ? '✓' : '') + '</div>' : '') +
@@ -678,7 +676,6 @@ function addSimple(l) {
   if (SIMPLE[l] && SIMPLE[l].dia) { const ms = menjarsQue(v), ex = ms.find(r => normT(nomPlat(r.text)) === normT(v)); if (ex) addMenu(l, ex.id); else if (!ms.length) addMenu(l); return; }
   const extra = {};
   if (SIMPLE[l] && SIMPLE[l].grup && ui.grup) extra.seccio = ui.grup;
-  if (SIMPLE[l] && SIMPLE[l].stamp) extra.dades = { data: new Date().toISOString().slice(0, 10) };
   if (SIMPLE[l] && SIMPLE[l].ull && !esMeua(l)) extra.dades = Object.assign({}, extra.dades, { vis: true });
   if (SIMPLE[l] && SIMPLE[l].dalt) { extra.estat = 1; extra.pos = posDalt(l); }
   if (REGALS_LL.includes(l) && !ui.grup) { const p = prompt('Per a qui és?'); if (!p) return; extra.seccio = p.trim(); }
@@ -791,7 +788,7 @@ function llistesColor(sec) {
 }
 // Inici: una bombolla del color de cada llista amb les seues marcades («es pot fer»).
 function bombolles(sec) {
-  return llistesColor(sec).map(x => ({ x, n: all(x.lid).filter(i => i.estat === 1 && veig(i)).length + (llTasca(x.lid) ? 1 : 0) })).filter(o => o.n)
+  return llistesColor(sec).map(x => ({ x, n: all(x.lid).filter(i => i.estat === 1 && veig(i)).length + avisosTasques(x.lid).length })).filter(o => o.n)
     .map(o => bombolla(o.n, o.x.color, o.x.nom).replace('style="', 'style="color:' + txtDe(o.x.color) + ';')).join(' ');
 }
 function triaPersona(n) { LS.set('qui', n); render(); }
@@ -870,6 +867,41 @@ function llLleva() {
   ui.ll = {}; persist(); render(); later();
 }
 function llDesfa(k) { const i = items['ll-' + shopJo() + '-' + k]; if (!i) return; llPosa(k, i.dades.abans || '', ''); persist(); render(); later(); }
+
+// ---------- Piscina ----------
+// Manteniment de la piscina del Poblet: cada cosa s'ha de revisar cada PI_DIES dies.
+// Items de la llista 'piscina' amb id fix 'pi-<clau>'; es creen la primera vegada que es marquen.
+// dades = { data: última revisió, abans: la d'abans, per a desfer }. Sense data, també toca.
+const PI_DIES = 10;
+const PI_COSES = [['clor', 'Revisar el clor'], ['filtres', 'Revisar els filtres']];
+const piData = k => { const i = items['pi-' + k]; return i && !i.esborrat && i.dades && i.dades.data || ''; };
+const piToca = () => PI_COSES.filter(([k]) => { const d = piData(k); return !d || llFa(d) >= PI_DIES; });
+const piUltima = d => d ? 'Última vegada: ' + fxData(d) + ' · ' + llFaTxt(llFa(d)) : 'Encara sense data';
+function piBombolla() { const n = piToca().length; return n ? bombolla(n, fxColor(-1), 'Toca revisar la piscina') : ''; }
+// L'avís va a les Tasques de qui porta el Poblet (Víc). Com el dels llençols, es calcula i no es guarda.
+function piTasca(l) {
+  if (secOf(l) !== 'tasques' || !esMeua(l) || shopJo() !== 'poblet') return '';
+  const t = piToca(); if (!t.length) return '';
+  return '<div class="row" onclick="go(\'l/piscina\')"><div>🏊</div><div class="t"><div>Manteniment de la piscina</div><div class="sub neg">' +
+    t.map(([k, nom]) => esc(nom) + ' (' + (piData(k) ? llFaTxt(llFa(piData(k))) : 'sense data') + ')').join(' · ') + '</div></div><b class="cnt" style="background:' + fxColor(-1) + '">' + t.length + '</b></div>';
+}
+const avisosTasques = l => [llTasca(l), piTasca(l)].filter(Boolean);
+function piscina() {
+  return header('Piscina', '') + '<p class="mut">Cada ' + PI_DIES + ' dies. Quan ho faces, marca-ho i s\'apunta la data de hui.</p>' + PI_COSES.map(([k, nom]) => {
+    const d = piData(k), hui = d && llFa(d) <= 0, toca = !d || llFa(d) >= PI_DIES;
+    const seg = d ? new Date(d + 'T12:00') : null; if (seg) seg.setDate(seg.getDate() + PI_DIES);
+    return '<div class="row ' + (hui ? 'on' : '') + '"' + (hui ? '' : ' onclick="piFet(\'' + k + '\')"') + '><div class="chk">' + (hui ? '✓' : '') + '</div><div class="t"><div>' + esc(nom) + '</div><div class="sub">' + piUltima(d) + '</div>' +
+      '<div class="sub' + (toca ? ' neg' : '') + '">' + (toca ? 'Toca revisar' : 'Pròxima: ' + fxData(fxISO(seg))) + '</div></div>' +
+      (hui ? '<button class="btn sec" style="padding:8px 12px;font-size:14px" onclick="piDesfa(\'' + k + '\')">Desfer</button>' : '') + '</div>';
+  }).join('');
+}
+function piPosa(k, data, abans) {
+  const id = 'pi-' + k, n = PI_COSES.findIndex(x => x[0] === k);
+  mark(Object.assign({ id, llista: 'piscina', seccio: '', notes: '', estat: 0, pos: (n + 1) * 10 }, items[id], { text: PI_COSES[n][1], esborrat: 0, dades: { data, abans } }));
+  persist(); render(); later();
+}
+function piFet(k) { piPosa(k, fxISO(fxAvui()), piData(k)); }
+function piDesfa(k) { const i = items['pi-' + k]; if (i) piPosa(k, i.dades.abans || '', ''); }
 
 // ---------- Despeses compartides ----------
 // Una despesa: text = concepte; dades = { import (en cèntims), paga, per: [per a qui és], data }.
@@ -2251,7 +2283,7 @@ function render(keepFocus) {
   else if (p[0] === 'acompra' && SIMPLE[p[1]] && SIMPLE[p[1]].dia) h = menuACompra(p[1]);
   else if (PRIVADES[p[0]]) h = privada(p[0]);
   else if (p[0] === 'l' && secOf(p[1])) h = privada(secOf(p[1]));
-  else if (p[0] === 'l' && WIP.includes(p[1])) h = header(SIMPLE[p[1]].t, '') + '<div class="lock"><span>🚧</span><p><b>EN CONSTRUCCIÓ</b></p><p class="mut">Ho anirem fent pas a pas.</p></div>';
+  else if (p[0] === 'l' && p[1] === 'piscina') h = piscina();
   else if (p[0] === 'l' && p[1] === 'acudits') h = jokes();
   else if (p[0] === 'l' && SIMPLE[p[1]]) h = simple(p[1], SIMPLE[p[1]].t, esMenu(p[1]) ? 'menu' : '');
   else if (p[0] === 'llistes') h = lists();
