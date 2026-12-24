@@ -961,7 +961,9 @@ function despeses() {
   const ds = dpDeutes(), max = ui.dpMes || 50;
   const files = all('despeses').filter(dpValida).sort((a, b) => a.dades.data < b.dades.data ? 1 : a.dades.data > b.dades.data ? -1 : b.pos - a.pos);
   let h = cap + '<div class="dps">' + (ds.length ? ds.map(x => dpFrase(x) + '<b class="' + (x.a === jo ? 'pos' : x.de === jo ? 'neg' : '') + '">' + dpEur(x.n) + '</b>').join('') : files.length ? '<b>Esteu en paus</b>' : 'Encara no hi ha cap despesa') + '</div>' +
-    '<button class="btn wide" style="margin-top:0" onclick="dpNova()">＋ Afegir despesa</button>' +
+    (dpNota ? '<p class="mut" style="text-align:center;margin:0 0 10px">' + esc(dpNota) + '</p>' : '') +
+    '<button class="btn wide" style="margin-top:0" onclick="tqFoto(1)">📷 Foto del tiquet</button>' +
+    '<div class="duo" style="margin-top:8px"><button class="btn sec" onclick="dpNova()">＋ Afegir a mà</button><button class="btn sec" onclick="tqFoto(0)">🖼️ Triar foto</button></div>' +
     (ds.length ? '<button class="btn sec wide" style="margin-top:8px" onclick="go(\'despesa/saldar\')">🤝 Saldar comptes</button>' : '');
   for (const [m, v] of groupBy(files.slice(0, max), i => i.dades.data.slice(0, 7)))
     h += '<h2>' + esc(new Date(m + '-15T12:00').toLocaleDateString('ca', { month: 'long', year: 'numeric' })) + '</h2>' + v.map(dpFila).join('');
@@ -970,6 +972,7 @@ function despeses() {
 }
 // El cursor a l'import, si mentrestant no s'ha tocat ja un altre camp.
 function dpFocus() { setTimeout(() => { const e = $('#d_import'), a = document.activeElement; if (e && (!a || a === document.body)) e.focus(); }, 60); }
+let dpNota = ''; // avís damunt de la llista fins que s'ix de la pantalla
 function dpNova() { go('despesa/nova'); dpFocus(); }
 // El que s'està escrivint viu en ui.dp fins que es guarda o s'ix de la pantalla.
 function despesaForm(id) {
@@ -981,42 +984,174 @@ function despesaForm(id) {
     ui.dp = !nou ? { import: text(i.dades.import), text: i.text, paga: i.dades.paga, per: i.dades.per.slice(), data: i.dades.data, tipus: i.dades.tipus }
       : id === 'saldar' ? { import: text(x.n), text: 'Pagament', paga: x.de, per: [x.a], data: fxISO(new Date()), tipus: 'pagament' }
       : { import: '', text: '', paga: jo, per: DP_GENT.slice(), data: fxISO(new Date()) };
-    rdInici(ui.dp, id);
+    rdInici(ui.dp, id); dpNota = '';
+    if (nou && tqNova) { const foto = tqNova; tqNova = null; tqPosa(ui.dp, foto); }
   }
   const f = ui.dp, pag = f.tipus === 'pagament', bot = (on, clic, t) => '<button class="' + (on ? 'act' : '') + '" aria-pressed="' + on + '" onclick="' + clic + '"' + dis + '>' + t + '</button>';
   const dis = f.treballant ? ' disabled' : '';
-  const camp = k => ' id="d_' + k + '" value="' + esc(f[k]) + '" oninput="ui.dp.' + k + '=this.value' + (k === 'data' ? ';rdAny()' : '') + '"' + dis;
+  const camp = k => ' id="d_' + k + '" value="' + esc(f[k]) + '" oninput="ui.dp.' + k + '=this.value;(ui.dp.tocat=ui.dp.tocat||{}).' + k + '=true' + (k === 'data' ? ';rdAny()' : '') + '"' + dis;
   return header(pag ? 'Saldar comptes' : nou ? 'Despesa nova' : 'Editar despesa', 'despeses') +
-    (pag ? '<p style="text-align:center;margin:0 0 10px"><b>' + dpNom(f.paga) + '</b> paga a <b>' + f.per.map(dpNom).join(' i ') + '</b></p>' : '') +
+    (pag ? '<p style="text-align:center;margin:0 0 10px"><b>' + dpNom(f.paga) + '</b> paga a <b>' + f.per.map(dpNom).join(' i ') + '</b></p>' : '') + (f.foto ? tqCap(f, dis) : '') +
     '<input inputmode="decimal" placeholder="0,00 €" autocomplete="off" aria-label="Import en euros"' + camp('import') + '>' +
     (pag ? '' : '<label>Què és</label><input placeholder="Sopar, llum, farmàcia…" autocomplete="off"' + camp('text') + '>' +
       '<label>Qui paga</label><div class="tria">' + DP_GENT.map(k => bot(f.paga === k, 'dpPaga(\'' + k + '\')', dpNom(k))).join('') + '</div>' +
-      '<label>De qui és la despesa</label><div class="tria">' + bot(f.per.length > 1, 'dpPer(\'\')', 'Compartida') + DP_GENT.filter(k => k !== f.paga).map(k => bot(f.per.length === 1 && f.per[0] === k, 'dpPer(\'' + k + '\')', 'Tota de ' + dpNom(k))).join('') + '</div>') +
-    '<label>Data</label><input type="date"' + camp('data') + '>' + (pag ? '' : rdCamp(f)) +
+      '<label>De qui és la despesa</label><div class="tria petit">' + bot(f.per.length > 1, 'dpPer(\'\')', 'Compartida') + (nou && dpJo() && (!f.paga || f.paga === dpJo()) ? bot(!!f.ind, 'dpInd()', 'Individual') : '') + DP_GENT.filter(k => k !== f.paga).map(k => bot(f.per.length === 1 && f.per[0] === k, 'dpPer(\'' + k + '\')', 'Tota de ' + dpNom(k))).join('') + '</div>' +
+      (f.ind ? '<p class="mut" style="margin:8px 0 0">Només teua: va a les teues despeses personals, i no ix en la llista compartida.</p>' : '')) +
+    '<label>Data</label><input type="date"' + camp('data') + '>' + (f.foto ? tqRepetida(f) : '') + (pag ? '' : rdCamp(f)) +
     '<button class="btn wide" onclick="dpGuarda(\'' + id + '\')"' + dis + '>' + (f.treballant ? esc(f.treballant) : 'Guardar') + '</button>' + (nou ? '' : '<button class="btn del wide" onclick="delItem(\'' + id + '\')"' + dis + '>Esborrar</button>');
 }
 // Torna arrere; si no hi ha on tornar (la pàgina s'ha recarregat en el formulari), va a la llista.
 function dpEnrere(ruta, encara) { history.back(); setTimeout(() => { if (encara()) location.replace('#' + ruta); }, 600); }
 function dpPaga(k) {
-  const f = ui.dp; if (f.per.length === 1 && f.per[0] === k) f.per = [f.paga]; // «tota de l'altre» continua sent de l'altre
+  const f = ui.dp; if (f.per.length === 1 && f.per[0] === k) f.per = f.paga ? [f.paga] : []; // «tota de l'altre» continua sent de l'altre
+  if (k !== dpJo()) f.ind = false;
   f.paga = k; render();
 }
-function dpPer(k) { ui.dp.per = k ? [k] : DP_GENT.slice(); render(); }
+function dpPer(k) { ui.dp.ind = false; ui.dp.per = k ? [k] : DP_GENT.slice(); render(); }
+function dpInd() { const f = ui.dp; f.ind = true; f.per = []; f.paga = dpJo(); render(); } // personal de qui té el mòbil
 async function dpGuarda(id) {
   const f = ui.dp; if (f.fet || f.treballant) return; // doble toc
   const c = dpCentims(f.import), text = f.text.trim();
   if (!c) { alert('Escriu un import, per exemple 12,50.'); return; }
   if (!text) { alert('Escriu què és.'); return; }
   if (!f.data) { alert('Falta la data.'); return; }
+  if (!f.paga) { alert('Digues qui ha pagat.'); return; }
+  if (!f.ind && !f.per.length) { alert('Digues de qui és la despesa.'); return; }
+  if (f.ind && !window.dpPrivadaActiva()) { alert('Les despeses individuals van a la part personal, que encara no està activada en este mòbil.'); return; }
   const dades = { import: c, paga: f.paga, per: f.per, data: f.data };
   if (f.tipus) dades.tipus = f.tipus;
+  if (f.tenda && text === f.tenda) dades.tenda = f.nomTenda;
   // La renda va primer: si falla, la despesa encara no s'ha guardat i no es perd res del que s'ha escrit.
   const did = items[id] ? id : f.id || (f.id = uid());
   if (!await rdDesa(f, { id: did, data: f.data, import: c / 100, text }, () => ui.dp === f)) return;
+  if (f.ind) {
+    f.treballant = 'Guardant…'; f.rmsg = ''; if (ui.dp === f) render();
+    try { await window.dpPrivadaGuarda({ id: did, text, import: c, data: f.data, paga: f.paga, cat: f.cat }); } catch (e) { f.rmsg = 'No s\'ha pogut guardar. ' + (e.message || e); }
+    f.treballant = ''; if (f.rmsg) { if (ui.dp === f) render(); return; }
+    f.fet = true; dpNota = '✓ ' + text + ', ' + dpEur(c) + ': guardada a les teues despeses personals.';
+    if (ui.dp === f) dpEnrere('despeses', () => ui.dp === f);
+    return;
+  }
   f.fet = true;
   const i = items[id];
   if (i) { i.text = text; i.dades = Object.assign({}, i.dades, dades); save(i); } else create('despeses', text, { id: did, dades });
   if (ui.dp === f) dpEnrere('despeses', () => ui.dp === f);
+}
+
+// ---------- Llegir un tiquet ----------
+// El text el trau el lector de Google Drive amb el script privat (acció «llig», la mateixa de «Metges i
+// escola»), que esborra el document de treball. Ací només s'interpreta: import, on i quin dia. La foto no es
+// guarda enlloc, si no és que la despesa es marca per a la renda.
+const TQ_MARQUES = [ // [com ix al tiquet (sense accents), nom, categoria personal, és compra de menjar]
+  [/\bconsum\b/, 'Consum', 'Menjar', 1], [/\bmercadona\b/, 'Mercadona', 'Menjar', 1], [/\blidl\b/, 'Lidl', 'Menjar', 1], [/\bcarrefour\b/, 'Carrefour', 'Menjar', 1],
+  [/\baldi\b/, 'Aldi', 'Menjar', 1], [/\balcampo\b/, 'Alcampo', 'Menjar', 1], [/\bmasymas\b/, 'Masymas', 'Menjar', 1], [/\bdia (retail|%)/, 'Dia', 'Menjar', 1],
+  [/\bikea\b/, 'Ikea', 'Casa'], [/\bleroy ?merlin\b/, 'Leroy Merlin', 'Casa'], [/\bbauhaus\b/, 'Bauhaus', 'Casa'], [/\bobramat\b|\bbricomart\b/, 'Obramat', 'Casa'], [/\bted[i1]\b/, 'Tedi', 'Casa'],
+  [/\bdecathlon\b/, 'Decathlon', 'Oci'], [/\bfnac\b/, 'Fnac', 'Oci'], [/\bamazon\b/, 'Amazon', ''], [/\bel corte ingles\b/, 'El Corte Inglés', ''], [/\bmediamarkt\b|\bmedia markt\b/, 'MediaMarkt', 'Casa'],
+  [/\bzara\b/, 'Zara', 'Roba'], [/\bprimark\b/, 'Primark', 'Roba'], [/\bkiabi\b/, 'Kiabi', 'Roba'], [/\bmiscota\b/, 'Miscota', ''], [/\bkiwoko\b/, 'Kiwoko', ''],
+  [/\brepsol\b/, 'Repsol', 'Transport'], [/\bcepsa\b|\bmoeve\b/, 'Cepsa', 'Transport'], [/\bballenoil\b/, 'Ballenoil', 'Transport'], [/\bplenoil\b|\bplenergy\b/, 'Plenergy', 'Transport'], [/\brenfe\b/, 'Renfe', 'Transport'],
+  [/\bfarmacia\b/, 'Farmàcia', 'Salut']
+];
+// Els imports es puntuen pel que tenen escrit just davant, per si es repetixen i per si quadren amb l'IVA o el
+// canvi. El lector sovint separa les columnes, i per això no compta la línia sinó el text des de l'import anterior.
+function tqImports(text) {
+  const t = normT(text).replace(/\s+/g, ' ').replace(/(\d) ?, ?(\d\d)(?= ?(€|eur))/g, '$1,$2');
+  const re = /(?<![\d.,])(\d{1,3}(?:[. ]\d{3})+|\d{1,5})[.,](\d{2})(?!\d|[.,]\d| ?%)/g, vs = new Map(), entregat = [], canvi = [];
+  let m, fi = 0;
+  while ((m = re.exec(t))) {
+    const cent = Number(m[1].replace(/[. ]/g, '')) * 100 + Number(m[2]), abans = t.slice(Math.max(fi, m.index - 45), m.index); fi = re.lastIndex;
+    if (!cent || /[-−] ?$/.test(t.slice(0, m.index))) continue; // zero o descompte
+    let p = 0;
+    if (/entregad|entregat|recibid|efecti[vu]/.test(abans)) entregat.push(cent);
+    if (/cambio|canvi|devuelt|a devolver/.test(abans)) { canvi.push(cent); p -= 8; }
+    else if (/entregad|entregat|recibid/.test(abans)) p -= 6;
+    else if (/sub ?-?total|\bbase\b|\biva\b|\bnet[oa]?\b|cuota|descu?e?n?t|\bdto\b|ahorr|estalvi|total (iva|dto|art)|punt[os]s?\b/.test(abans)) p -= 4;
+    else if (/\btotal\b|a pagar/.test(abans)) p += 6;
+    else if (/\bimporte?\b/.test(abans)) p += 4;
+    else if (/tarjeta|targeta|\bvisa\b|master|\bdebit|contactless|\bpag[oa]/.test(abans)) p += 3;
+    if (/^ ?(€|eur)/.test(t.slice(fi, fi + 5))) p += 1;
+    const v = vs.get(cent) || { cent, p: -9, n: 0 }; v.p = Math.max(v.p, p); v.n++; vs.set(cent, v);
+  }
+  const ll = [...vs.values()], gran = Math.max(0, ...ll.filter(v => v.p > -6).map(v => v.cent));
+  ll.forEach(v => {
+    v.p += Math.min(v.n - 1, 3) * 2 + (v.cent === gran ? 3 : 0);
+    if (ll.some(b => [.21, .1, .04].some(k => Math.abs(b.cent * k - (v.cent - b.cent)) <= 1 && vs.has(v.cent - b.cent)))) v.p += 4;
+    if (entregat.some(e => canvi.some(c => e - c === v.cent))) v.p += 8;
+  });
+  if (!ll.length) for (const x of t.matchAll(/(?<![\d.,])(\d{1,4}) ?(€|eur\b)/g)) if (Number(x[1])) ll.push({ cent: Number(x[1]) * 100, p: /total|pagar/.test(t.slice(Math.max(0, x.index - 30), x.index)) ? 6 : 0 });
+  return ll.sort((a, b) => b.p - a.p || b.cent - a.cent).map(v => v.cent).filter((c, i, a) => a.indexOf(c) === i);
+}
+function tqData(text, avui) { // la data vàlida que més es repetix; mai una de futura (caducitats, devolucions)
+  const t = normT(text), n = new Map(), posa = (a, m, d) => {
+    a = Number(a); if (a < 100) a += 2000; const f = [a, String(m).padStart(2, '0'), String(d).padStart(2, '0')].join('-'), x = new Date(f + 'T12:00');
+    if (!isNaN(x) && x.getDate() === Number(d) && f <= avui && a >= Number(avui.slice(0, 4)) - 5) n.set(f, (n.get(f) || 0) + 1);
+  };
+  for (const x of t.matchAll(/(?<!\d)(\d{1,2})([\/.\-])(\d{1,2})\2(20\d\d|\d\d)(?!\d)/g)) posa(x[4], x[3], x[1]);
+  for (const x of t.matchAll(/(?<!\d)(20\d\d)[\/.\-](\d{1,2})[\/.\-](\d{1,2})(?!\d)/g)) posa(x[1], x[2], x[3]);
+  for (const x of t.matchAll(/(?<!\d)(\d{1,2})[ \-\/]+(?:de |d')?([a-z]{3})[a-z]*\.?[ \-\/]+(?:de |del )?(20\d\d)(?!\d)/g)) if (PV_MESOS[x[2]]) posa(x[3], PV_MESOS[x[2]], x[1]);
+  return [...n].sort((a, b) => b[1] - a[1]).map(x => x[0])[0] || '';
+}
+function tqLloc(text) { // { nom, cat, tenda }: marca coneguda, tenda de Compra o la primera línia que parega un nom
+  const t = normT(text).replace(/\s+/g, ' '), troba = [];
+  TQ_MARQUES.forEach(([re, nom, cat, super_]) => { const i = t.search(re); if (i >= 0) troba.push({ i: cat === 'Salut' ? i + 1e4 : i, nom, cat, compra: super_ }); });
+  tendes().forEach(nom => { const i = t.search(new RegExp('(^|[^a-z0-9])' + normT(nom).replace(/[^a-z0-9]+/g, '[^a-z0-9]+') + '($|[^a-z0-9])')); if (i >= 0 && normT(nom).length > 3 && !troba.some(x => x.nom === nom)) troba.push({ i, nom, cat: '' }); });
+  if (troba.length) { const x = troba.sort((a, b) => a.i - b.i)[0]; return { nom: x.compra ? 'Compra ' + x.nom : x.nom, cat: x.cat, tenda: tendes().includes(x.nom) ? x.nom : '' }; }
+  const cat = /gasoleo|gasolina|sin plomo|diesel/.test(t) ? 'Transport' : /restaurante?|cafeteria|comensal|\bmesa\b|\btaula\b/.test(t) ? 'Menjar' : '';
+  const soc = /[ ,]+(s\.? ?l\.? ?u?\.?|s\.? ?a\.? ?u?\.?|s\.? ?coop\.?.*|c\.? ?b\.?)$/i;
+  const ll = String(text).split(/\n+/).map(l => l.replace(/^\W*(factura|tique?t|ticket|simplificada|ordinaria|\s)+(?=\S)/i, '').trim()).filter(Boolean).slice(0, 8)
+    .filter(l => l.length <= 45 && (l.match(/[a-zà-ú]/gi) || []).length >= 3 && !/^\d|factura|tique?t|ticket|simplificad|copia|\b[cn]\.?i\.?f\b|tel[ef.:]|www|@|^(c\/|calle|carrer|av[dg]?a?\b|avenida|avinguda|pla[zç]a|mesa|taula)|bienvenid|benvingu|gracias|gràcies|registro|\bcaja\b|client|fecha|\bdata\b|\bhora\b/i.test(l));
+  const l = (ll.find(x => soc.test(x)) || ll[0] || '').replace(soc, '').replace(/^\W+|[\s,.:;*\-]+$/g, '');
+  return { nom: l && l === l.toUpperCase() ? l.toLowerCase().replace(/(^|[\s\-'(])([a-zà-ú])/g, (m, a, b) => a + b.toUpperCase()) : l, cat, tenda: '' };
+}
+const tqText = c => (c / 100).toFixed(2).replace('.', ',');
+// Botó de càmera de Despeses. La foto ha d'entrar en el formulari quan canvia la ruta (tqNova).
+let tqNova = null;
+function tqFoto(camera) {
+  if (!LS.get('privat', null)) { alert('Per a llegir tiquets, este mòbil ha de tindre activada la secció «Metges i escola»: el lector de fotos va amb eixe script.'); return; }
+  if (ui.dp && ui.dp.treballant) return;
+  triaFitxers(camera, fs => {
+    const x = fs.find(f => /^image\/|^application\/pdf$/.test(f.type) && f.size < 30e6);
+    if (!x) { alert('Ha de ser una foto o un PDF de menys de 30 MB.'); return; }
+    const foto = { f: x, src: x.type === 'application/pdf' ? '' : URL.createObjectURL(x), estat: 'llegint', altres: [] };
+    if (ui.dp && location.hash === '#despesa/nova') { tqPosa(ui.dp, foto); render(); } else { tqNova = foto; go('despesa/nova'); }
+  });
+}
+function tqPosa(f, foto) {
+  if (f.foto && f.foto.src) URL.revokeObjectURL(f.foto.src);
+  if (!f.foto) { f.paga = ''; f.per = []; f.ind = false; } // amb foto, qui paga i de qui és es pregunta sempre
+  f.foto = foto; f.tocat = f.tocat || {};
+  if (f.renda) { f.fotos = f.fotos.filter(x => x.guardat || !x.tiquet); tqARenda(f); }
+  tqLlig(f, foto);
+}
+function tqARenda(f) { if (f.foto && !f.fotos.some(x => x.f === f.foto.f)) f.fotos.push({ f: f.foto.f, src: f.foto.src && URL.createObjectURL(f.foto.f), tiquet: true }); }
+async function tqLlig(f, foto) {
+  try {
+    const b = await pvReduix(foto.f), text = (await pvEnvia({ accio: 'llig', tipus: b.type, dades: await pvB64(b) })).text;
+    if (typeof text !== 'string') throw new Error('El teu script encara no sap llegir fotos.');
+    const imports = tqImports(text), lloc = tqLloc(text), data = tqData(text, fxISO(new Date()));
+    if (f.foto !== foto) return;
+    if (!f.tocat.import) f.import = imports.length ? tqText(imports[0]) : '';
+    if (!f.tocat.text) f.text = lloc.nom;
+    if (!f.tocat.data && data) f.data = data;
+    f.cat = lloc.cat; f.tenda = lloc.tenda && lloc.nom; f.nomTenda = lloc.tenda;
+    foto.altres = imports.slice(0, 4); foto.estat = 'llegit'; foto.falta = [!imports.length && 'l\'import', !lloc.nom && 'on és', !data && 'la data'].filter(Boolean);
+  } catch (e) {
+    if (f.foto !== foto) return;
+    foto.estat = 'error'; foto.msg = /\(lector\)/.test(e.message) ? 'El lector de fotos no està activat en el teu script.' : e.message;
+  }
+  if (ui.dp === f && !f.treballant && !f.fet) render(true);
+}
+function tqImport(c) { ui.dp.import = tqText(c); ui.dp.tocat.import = true; render(); }
+function tqCap(f, dis) { // la part de dalt del formulari quan ve d'una foto
+  const x = f.foto, c = dpCentims(f.import);
+  const nota = x.estat === 'llegint' ? '🔎 Llegint el tiquet…' : x.estat === 'error' ? 'No s\'ha pogut llegir: ' + x.msg + ' Ompli-ho tu.' : x.falta.length ? 'No he trobat ' + x.falta.join(' ni ') + '. Revisa-ho.' : 'Això és el que he llegit. Revisa l\'import.';
+  return '<div style="display:flex;gap:12px;align-items:center;margin-bottom:10px"><div class="pvn" style="margin:0"><div>' + (x.src ? '<img src="' + x.src + '" alt="Foto del tiquet">' : '📕') + '</div></div><div><div class="mut"' + (x.estat === 'error' ? ' style="color:var(--warn)"' : '') + '>' + esc(nota) + '</div>' +
+    '<button class="btn sec" style="margin-top:8px;padding:8px 12px;font-size:14px" onclick="tqFoto(1)"' + dis + '>📷 Una altra foto</button></div></div>' +
+    (x.altres.length > 1 ? '<div class="chips" style="margin:0 0 10px;justify-content:center">' + x.altres.map(v => '<button class="' + (v === c ? 'act' : '') + '" onclick="tqImport(' + v + ')"' + dis + '>' + dpEur(v) + '</button>').join('') + '</div>' : '');
+}
+// Avisa si ja n'hi ha una d'igual: en acabar una compra també es pot apuntar.
+function tqRepetida(f) {
+  const c = dpCentims(f.import), x = c && all('despeses').find(i => dpValida(i) && i.dades.tipus !== 'pagament' && i.dades.import === c && i.dades.data === f.data);
+  return x ? '<p class="mut" style="color:var(--warn);margin:10px 0 0">Ja n\'hi ha una del mateix dia i import: ' + esc(x.text) + '.</p>' : '';
 }
 
 // ---------- Despeses personals ----------
@@ -1112,11 +1247,11 @@ async function dppGuarda(esborra) {
 // El magatzem és el de qui té el mòbil, i per això no val per a despeses que paga una altra persona.
 let dppFallida = null; // si falla i es torna a provar, conserva l'id per a no duplicar-la
 window.dpPrivadaActiva = () => !!LS.get('privat', null);
-window.dpPrivadaGuarda = async ({ text, import: c, data, paga }) => {
+window.dpPrivadaGuarda = async ({ id: did, text, import: c, data, paga, cat }) => {
   if (paga && paga !== dpJo()) throw new Error(dpJo() ? 'des d\'este mòbil només es poden apuntar les despeses personals de ' + dpNom(dpJo()) + '.' : 'entra primer a Despeses i digues de qui és este mòbil.');
-  const clau = [text, c, data].join('|'), id = dppFallida && dppFallida.clau === clau ? dppFallida.id : uid();
+  const clau = [text, c, data].join('|'), id = dppFallida && dppFallida.clau === clau ? dppFallida.id : did || uid();
   dppFallida = { clau, id };
-  await dppCrida([{ id, data, import: c / 100, text, cat: '' }]);
+  await dppCrida([{ id, data, import: c / 100, text, cat: cat || '' }]);
   dppFallida = null;
 };
 
@@ -1147,6 +1282,7 @@ async function rdMarca() {
     try { await rdCrida({}); } catch (e) { f.renda = false; f.rmsg = e.message; }
     f.treballant = ''; if (rdF() !== f) return;
   }
+  if (f.renda) tqARenda(f);
   render();
 }
 function rdFoto(camera) {
@@ -2271,6 +2407,7 @@ function render(keepFocus) {
   const r = location.hash.replace(/^#\/?/, '');
   if (r !== lastRoute) { vistaTanca(true); ui.web = undefined; ui.q = ''; ui.grup = ''; ui.editing = false; ui.rbGrup = ui.rbText = ui.rbImport = ui.rbData = ui.rbNotes = ui.dp = ui.dpMes = ui.fc = ui.ll = undefined; if (!PRIVADES[p0(r)] && !r.startsWith('edit/')) ui.unlocked = false; lastRoute = r; window.scrollTo(0, 0); }
   if (r !== 'privat') pvTanca();
+  if (r !== 'despeses' && r !== 'despesa/nova') dpNota = '';
   if (p0(r) !== 'personals') dppTanca();
   else if (dpp.f && r !== 'personals/' + dpp.f.ruta) dpp.f = null;
   if (!(r + '/').startsWith('meu/' + fp.clau + '/')) fpTanca();
