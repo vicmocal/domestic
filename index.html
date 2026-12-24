@@ -264,6 +264,7 @@ function home() {
     t('privat', '🩺', 'Metges i escola', '', true) +
     fpLlista().map(f => b('fpEntra(\'' + f.clau + '\')', esc(f.ic || '📄'), esc(f.nom), f.clau === 'mora' && Number(LS.get('mora_avisos', 0)) ? bombolla(Number(LS.get('mora_avisos', 0)), '#e0761e', 'Avisos') : '', true)).join('') +
     Object.keys(FITXES).map(k => t('f/' + k, FITXES[k].ic, FITXES[k].t, fitxesAvis(k))).join('') +
+    t('llencols', '🛏️', 'Llençols i tovalloles', llBombolla()) +
     t('espais', '📍', 'Espais') +
     t('llistes', '🧳', 'Viatges') +
     t('l/piscina', '🏊', 'Piscina') +
@@ -544,6 +545,8 @@ function simple(l, title, back) {
   h += '<div class="add"><input id="nou" placeholder="' + (c.grup ? 'Afegir o buscar…' : 'Afegir…') + '" value="' + esc(ui.q) + '" oninput="ui.q=this.value;ui.crear=false;render(true)" onkeydown="if(event.key===\'Enter\')addSimple(\'' + l + '\')" autocomplete="off"><button class="btn" onclick="addSimple(\'' + l + '\')">+</button></div>';
   if (c.dia && q) h += menuSuggest(l);
   if (c.dia && !q && list.length) h += '<button class="btn sec wide" style="margin:4px 0 8px" onclick="ui.cmOff={};ui.cmShop=\'\';go(\'acompra/' + l + '\')">🛒 Passar a la compra</button>';
+  const avis = q ? '' : llTasca(l);
+  h += avis;
   if (c.dia) {
     for (const d of DIES) { const a = list.filter(i => i.dades && i.dades.dia === d); if (a.length) h += '<h2>' + d + '</h2>' + a.map(i => rowSimple(i, c)).join(''); }
     const rest = list.filter(i => !i.dades || !DIES.includes(i.dades.dia));
@@ -553,7 +556,7 @@ function simple(l, title, back) {
   } else {
     h += list.map(i => rowSimple(i, c)).join('');
   }
-  if (!list.length && !(c.dia && q)) h += '<div class="empty">' + (q ? 'Res amb «' + esc(ui.q) + '». Prem + per afegir-ho.' : 'Res per ací.') + '</div>';
+  if (!list.length && !avis && !(c.dia && q)) h += '<div class="empty">' + (q ? 'Res amb «' + esc(ui.q) + '». Prem + per afegir-ho.' : 'Res per ací.') + '</div>';
   if (c.ara && list.length) h += '<p class="mut">✓ es pot fer ara · ○ recordatori' + (c.ull ? ' · 👁 la veu la resta' : '') + '. ' + (l.startsWith('converses') ? 'Quan l\'hages tinguda, obri-la i esborra-la.' : 'Quan l\'acabes, obri-la i esborra-la.') + '</p>';
   if (c.check && !c.ara && done) h += '<button class="btn sec wide" onclick="ui.showDone=!ui.showDone;render()">' + (ui.showDone ? 'Amagar' : 'Mostrar') + ' els fets (' + done + ')</button>';
   return h;
@@ -781,7 +784,7 @@ function llistesColor(sec) {
 }
 // Inici: una bombolla del color de cada llista amb les seues marcades («es pot fer»).
 function bombolles(sec) {
-  return llistesColor(sec).map(x => ({ x, n: all(x.lid).filter(i => i.estat === 1 && veig(i)).length })).filter(o => o.n)
+  return llistesColor(sec).map(x => ({ x, n: all(x.lid).filter(i => i.estat === 1 && veig(i)).length + (llTasca(x.lid) ? 1 : 0) })).filter(o => o.n)
     .map(o => bombolla(o.n, o.x.color, o.x.nom).replace('style="', 'style="color:' + txtDe(o.x.color) + ';')).join(' ');
 }
 function triaPersona(n) { LS.set('qui', n); render(); }
@@ -810,6 +813,56 @@ function privada(sec) {
   }
   return simple(PERSONES[ui.unlocked][sec], t, '').replace('<h1>' + t + '</h1>', '<h1>' + t + ' · ' + esc(ui.unlocked) + '</h1>');
 }
+
+// ---------- Llençols i tovalloles ----------
+// Cada persona porta una casa (com a la compra): Víc el Poblet i Vero Beni.
+// Items de la llista 'llencols' amb id fix 'll-<casa>-<clau>'; es creen la primera vegada que es marquen.
+// dades = { casa, tipus: 'llençols' | 'tovallola', data: últim dia que es van llevar, abans: el d'abans, per a desfer }.
+const LL_DIES = 14; // si en fa més que això, avisa
+const LL_COSES = [
+  ['llit-vero-vic', 'Llençols de Vero i Víc'], ['llit-manel', 'Llençols de Manel'], ['llit-gala', 'Llençols de Gala'], ['llit-aran', 'Llençols d\'Aran'],
+  ['tov-vero', 'Tovallola de Vero'], ['tov-vic', 'Tovallola de Víc'], ['tov-manel', 'Tovallola de Manel'], ['tov-gala', 'Tovallola de Gala'], ['tov-aran', 'Tovallola d\'Aran']];
+const LL_CASES = { poblet: 'Poblet', beni: 'Beni' };
+const llTipus = k => k.startsWith('llit-') ? 'llençols' : 'tovallola';
+const llData = (casa, k) => { const i = items['ll-' + casa + '-' + k]; return i && !i.esborrat && i.dades && i.dades.data || ''; };
+const llFa = data => -fxDies(data);
+const llFaTxt = n => n <= 0 ? 'hui' : n === 1 ? 'ahir' : 'fa ' + n + ' dies';
+const llTard = casa => LL_COSES.filter(([k]) => { const d = llData(casa, k); return d && llFa(d) > LL_DIES; });
+function llBombolla() { const n = shopJo() ? llTard(shopJo()).length : 0; return n ? bombolla(n, fxColor(-1), 'Fa més de 2 setmanes') : ''; }
+// L'avís dins de les Tasques pròpies. No es guarda enlloc: ix i se'n va sol segons les dates.
+function llTasca(l) {
+  if (secOf(l) !== 'tasques' || !esMeua(l) || !shopJo()) return '';
+  const casa = shopJo(), t = llTard(casa); if (!t.length) return '';
+  return '<div class="row" onclick="go(\'llencols\')"><div>🛏️</div><div class="t"><div>Llevar llençols i tovalloles</div><div class="sub neg">' +
+    t.map(([k, nom]) => esc(nom) + ' (' + llFaTxt(llFa(llData(casa, k))) + ')').join(' · ') + '</div></div><b class="cnt" style="background:' + fxColor(-1) + '">' + t.length + '</b></div>';
+}
+function llencols() {
+  const casa = shopJo(), t = 'Llençols i tovalloles';
+  if (!casa) return header(t, '') + '<div class="lock"><p><b>De qui és este mòbil?</b></p><p class="mut">Víc porta els del Poblet i Vero els de Beni.</p><div class="duo">' +
+    Object.keys(SHOP_DE).map(k => '<button class="btn" onclick="dpSocJo(\'' + k + '\')">' + dpNom(k) + '</button>').join('') + '</div></div>';
+  const sel = ui.ll || (ui.ll = {});
+  const fila = ([k, nom]) => {
+    const d = llData(casa, k), n = d ? llFa(d) : 0, hui = d && n <= 0, on = hui || sel[k];
+    return '<div class="row ' + (on ? 'on' : '') + '"' + (hui ? '' : ' onclick="ui.ll[\'' + k + '\']=!ui.ll[\'' + k + '\'];render()"') + '><div class="chk">' + (on ? '✓' : '') + '</div><div class="t"><div>' + esc(nom) + '</div><div class="sub' + (n > LL_DIES ? ' neg' : '') + '">' +
+      (hui ? 'Llevat hui' : d ? 'Última vegada: ' + fxData(d) + ' · ' + llFaTxt(n) : 'Encara sense data') + '</div></div>' +
+      (hui ? '<button class="btn sec" style="padding:8px 12px;font-size:14px" onclick="llDesfa(\'' + k + '\')">Desfer</button>' : '') + '</div>';
+  };
+  const n = LL_COSES.filter(([k]) => sel[k]).length;
+  return header(t + ' · ' + LL_CASES[casa], '') + '<p class="mut">Tria els que has llevat. S\'apunta la data de hui.</p>' +
+    '<h2>Llençols</h2>' + LL_COSES.filter(([k]) => llTipus(k) === 'llençols').map(fila).join('') +
+    '<h2>Tovalloles</h2>' + LL_COSES.filter(([k]) => llTipus(k) === 'tovallola').map(fila).join('') +
+    '<button class="btn wide"' + (n ? '' : ' disabled style="opacity:.4"') + ' onclick="llLleva()">Llevats hui' + (n ? ' (' + n + ')' : '') + '</button>';
+}
+function llPosa(k, data, abans) {
+  const casa = shopJo(), id = 'll-' + casa + '-' + k, n = LL_COSES.findIndex(x => x[0] === k);
+  mark(Object.assign({ id, llista: 'llencols', seccio: LL_CASES[casa], notes: '', estat: 0, pos: (n + 1) * 10 }, items[id], { text: LL_COSES[n][1], esborrat: 0, dades: { casa, tipus: llTipus(k), data, abans } }));
+}
+function llLleva() {
+  const hui = fxISO(fxAvui()), casa = shopJo();
+  for (const [k] of LL_COSES) if ((ui.ll || {})[k] && llData(casa, k) !== hui) llPosa(k, hui, llData(casa, k));
+  ui.ll = {}; persist(); render(); later();
+}
+function llDesfa(k) { const i = items['ll-' + shopJo() + '-' + k]; if (!i) return; llPosa(k, i.dades.abans || '', ''); persist(); render(); later(); }
 
 // ---------- Despeses compartides ----------
 // Una despesa: text = concepte; dades = { import (en cèntims), paga, per: [per a qui és], data }.
@@ -2177,7 +2230,7 @@ function render(keepFocus) {
   if (dragging) return;
   espaisCfg(); menusCfg(); llistesCfg();
   const r = location.hash.replace(/^#\/?/, '');
-  if (r !== lastRoute) { vistaTanca(true); ui.web = undefined; ui.q = ''; ui.grup = ''; ui.editing = false; ui.rbGrup = ui.rbText = ui.rbImport = ui.rbData = ui.rbNotes = ui.dp = ui.dpMes = ui.fc = undefined; if (!PRIVADES[p0(r)] && !r.startsWith('edit/')) ui.unlocked = false; lastRoute = r; window.scrollTo(0, 0); }
+  if (r !== lastRoute) { vistaTanca(true); ui.web = undefined; ui.q = ''; ui.grup = ''; ui.editing = false; ui.rbGrup = ui.rbText = ui.rbImport = ui.rbData = ui.rbNotes = ui.dp = ui.dpMes = ui.fc = ui.ll = undefined; if (!PRIVADES[p0(r)] && !r.startsWith('edit/')) ui.unlocked = false; lastRoute = r; window.scrollTo(0, 0); }
   if (r !== 'privat') pvTanca();
   if (p0(r) !== 'personals') dppTanca();
   else if (dpp.f && r !== 'personals/' + dpp.f.ruta) dpp.f = null;
@@ -2196,6 +2249,7 @@ function render(keepFocus) {
   else if (p[0] === 'l' && SIMPLE[p[1]]) h = simple(p[1], SIMPLE[p[1]].t, esMenu(p[1]) ? 'menu' : '');
   else if (p[0] === 'llistes') h = lists();
   else if (p[0] === 'espais') h = espais();
+  else if (p[0] === 'llencols') h = llencols();
   else if (p[0] === 'rebut' && items[p[1]]) h = rebutForm(p[1], null);
   else if (p[0] === 'f' && FITXES[p[1]]) h = vistaPantalla(p[1]);
   else if (p[0] === 'fitxa') h = vistaPantalla(items[p[1]] && FITXES[items[p[1]].llista] ? items[p[1]].llista : 'cases');
