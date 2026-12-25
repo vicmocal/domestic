@@ -260,7 +260,7 @@ function home() {
     t('tasques', '✅', 'Tasques', bombolles('tasques')) +
     t('converses', '💬', 'Converses', bombolles('converses')) +
     t('menu', '🍽️', 'Menú') +
-    t('l/acudits', '😄', 'Acudits', all('acudits').length ? all('acudits').filter(i => i.estat !== 1).length + ' per contar' : '') +
+    (senseMetges() ? '' : t('l/acudits', '😄', 'Acudits', all('acudits').length ? all('acudits').filter(i => i.estat !== 1).length + ' per contar' : '')) +
     t('regals', '🎁', 'Regals', '', true) +
     (senseMetges() ? '' : t('privat', '🩺', 'Metges i escola', '', true)) +
     fpLlista().map(f => b('fpEntra(\'' + f.clau + '\')', esc(f.ic || '📄'), esc(f.nom), f.clau === 'mora' && Number(LS.get('mora_avisos', 0)) ? bombolla(Number(LS.get('mora_avisos', 0)), '#e0761e', 'Avisos') : '', true)).join('') +
