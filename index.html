@@ -845,7 +845,7 @@ function privada(sec) {
 }
 
 // ---------- Llençols i tovalloles ----------
-// Cada persona porta una casa (com a la compra): Víc el Poblet i Vero Beni.
+// Tots dos poden gestionar les dues cases (pestanyes). S'obri per la de cadascú, que és també la que li avisa: Víc el Poblet i Vero Beni.
 // Items de la llista 'llencols' amb id fix 'll-<casa>-<clau>'; es creen la primera vegada que es marquen.
 // dades = { casa, tipus: 'llençols' | 'tovallola' | 'pijama', data: últim dia que es van llevar, abans: el d'abans, per a desfer }.
 const LL_DIES = 14, LL_MES = 30; // si en fa més que això, avisa
@@ -863,6 +863,7 @@ const llData = (casa, k) => { const i = items['ll-' + casa + '-' + k]; return i 
 const llFa = data => -fxDies(data);
 const llFaTxt = n => n <= 0 ? 'hui' : n === 1 ? 'ahir' : 'fa ' + n + ' dies';
 const llTard = casa => llCoses(casa).filter(([k]) => { const d = llData(casa, k); return d && llFa(d) > llDies(casa, k); });
+const llCasa = () => ui.llCasa || shopJo(); // la que es veu a la pantalla
 function llBombolla() { const n = shopJo() ? llTard(shopJo()).length : 0; return n ? bombolla(n, fxColor(-1), 'Toca llevar') : ''; }
 // L'avís dins de les Tasques pròpies. No es guarda enlloc: ix i se'n va sol segons les dates.
 function llTasca(l) {
@@ -872,8 +873,8 @@ function llTasca(l) {
     t.map(([k, nom]) => esc(nom) + ' (' + llFaTxt(llFa(llData(casa, k))) + ')').join(' · ') + '</div></div><b class="cnt" style="background:' + fxColor(-1) + '">' + t.length + '</b></div>';
 }
 function llencols() {
-  const casa = shopJo(), t = 'Llençols i tovalloles';
-  if (!casa) return header(t, '') + '<div class="lock"><p><b>De qui és este mòbil?</b></p><p class="mut">Víc porta els del Poblet i Vero els de Beni.</p><div class="duo">' +
+  const casa = llCasa(), t = 'Llençols i tovalloles';
+  if (!shopJo()) return header(t, '') + '<div class="lock"><p><b>De qui és este mòbil?</b></p><p class="mut">Podreu triar Poblet o Beni; els avisos de Víc són els del Poblet i els de Vero, els de Beni.</p><div class="duo">' +
     Object.keys(SHOP_DE).map(k => '<button class="btn" onclick="dpSocJo(\'' + k + '\')">' + dpNom(k) + '</button>').join('') + '</div></div>';
   const sel = ui.ll || (ui.ll = {});
   const fila = ([k, nom]) => {
@@ -884,20 +885,21 @@ function llencols() {
   };
   const n = llCoses(casa).filter(([k]) => sel[k]).length;
   const grup = (titol, tipus) => { const a = llCoses(casa).filter(([k]) => llTipus(k) === tipus); return a.length ? '<h2>' + titol + '</h2>' + a.map(fila).join('') : ''; };
-  return header(t + ' · ' + LL_CASES[casa], '') + '<p class="mut">Tria els que has llevat. S\'apunta la data de hui. Avisa passades 2 setmanes' + (casa === 'poblet' ? '; els llençols i pijames de Manel, Gala i Aran, passat un mes' : '') + '.</p>' +
+  return header(t, '') + '<div class="tria">' + Object.keys(LL_CASES).map(c => '<button class="' + (c === casa ? 'act' : '') + '" onclick="llTria(\'' + c + '\')">' + LL_CASES[c] + '</button>').join('') + '</div><p class="mut">Tria els que has llevat. S\'apunta la data de hui. Avisa passades 2 setmanes' + (casa === 'poblet' ? '; els llençols i pijames de Manel, Gala i Aran, passat un mes' : '') + '.</p>' +
     grup('Llençols', 'llençols') + grup('Tovalloles', 'tovallola') + grup('Pijames', 'pijama') +
     '<button class="btn wide"' + (n ? '' : ' disabled style="opacity:.4"') + ' onclick="llLleva()">Llevats hui' + (n ? ' (' + n + ')' : '') + '</button>';
 }
+function llTria(c) { if (c !== llCasa()) { ui.llCasa = c; ui.ll = {}; } render(); }
 function llPosa(k, data, abans) {
-  const casa = shopJo(), id = 'll-' + casa + '-' + k, n = LL_COSES.findIndex(x => x[0] === k);
+  const casa = llCasa(), id = 'll-' + casa + '-' + k, n = LL_COSES.findIndex(x => x[0] === k);
   mark(Object.assign({ id, llista: 'llencols', seccio: LL_CASES[casa], notes: '', estat: 0, pos: (n + 1) * 10 }, items[id], { text: LL_COSES[n][1], esborrat: 0, dades: { casa, tipus: llTipus(k), data, abans } }));
 }
 function llLleva() {
-  const hui = fxISO(fxAvui()), casa = shopJo();
+  const hui = fxISO(fxAvui()), casa = llCasa();
   for (const [k] of llCoses(casa)) if ((ui.ll || {})[k] && llData(casa, k) !== hui) llPosa(k, hui, llData(casa, k));
   ui.ll = {}; persist(); render(); later();
 }
-function llDesfa(k) { const i = items['ll-' + shopJo() + '-' + k]; if (!i) return; llPosa(k, i.dades.abans || '', ''); persist(); render(); later(); }
+function llDesfa(k) { const i = items['ll-' + llCasa() + '-' + k]; if (!i) return; llPosa(k, i.dades.abans || '', ''); persist(); render(); later(); }
 
 // ---------- Piscina ----------
 // Manteniment de la piscina del Poblet: cada cosa s'ha de revisar cada PI_DIES dies.
@@ -2489,7 +2491,7 @@ function render(keepFocus) {
   if (dragging) return;
   espaisCfg(); menusCfg(); llistesCfg();
   const r = location.hash.replace(/^#\/?/, '');
-  if (r !== lastRoute) { vistaTanca(true); ui.web = undefined; ui.q = ''; ui.grup = ''; ui.editing = false; ui.rbGrup = ui.rbText = ui.rbImport = ui.rbData = ui.rbNotes = ui.dp = ui.dpMes = ui.fc = ui.ll = undefined; if (!PRIVADES[p0(r)] && !r.startsWith('edit/')) ui.unlocked = false; lastRoute = r; window.scrollTo(0, 0); }
+  if (r !== lastRoute) { vistaTanca(true); ui.web = undefined; ui.q = ''; ui.grup = ''; ui.editing = false; ui.rbGrup = ui.rbText = ui.rbImport = ui.rbData = ui.rbNotes = ui.dp = ui.dpMes = ui.fc = ui.ll = ui.llCasa = undefined; if (!PRIVADES[p0(r)] && !r.startsWith('edit/')) ui.unlocked = false; lastRoute = r; window.scrollTo(0, 0); }
   if (r !== 'privat') pvTanca();
   if (r !== 'despeses' && r !== 'despesa/nova') dpNota = '';
   if (p0(r) !== 'personals') dppTanca();
