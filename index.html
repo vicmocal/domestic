@@ -850,10 +850,10 @@ function privada(sec) {
 // dades = { casa, tipus: 'llençols' | 'tovallola' | 'pijama', data: últim dia que es van llevar, abans: el d'abans, per a desfer }.
 const LL_DIES = 14, LL_MES = 30; // si en fa més que això, avisa
 const LL_COSES = [
-  ['llit-vero-vic', 'Llençols de Vero i Víc'], ['llit-manel', 'Llençols de Manel'], ['llit-gala', 'Llençols de Gala'], ['llit-aran', 'Llençols d\'Aran'],
-  ['tov-vero', 'Tovallola de Vero'], ['tov-vic', 'Tovallola de Víc'], ['tov-manel', 'Tovallola de Manel'], ['tov-gala', 'Tovallola de Gala'], ['tov-aran', 'Tovallola d\'Aran'],
-  ['pij-manel', 'Pijama de Manel'], ['pij-gala', 'Pijama de Gala'], ['pij-aran', 'Pijama d\'Aran']];
-// Al Poblet, Manel, Gala i Aran hi dormen poques nits: els seus llençols i pijames, una vegada al mes. A Beni no hi ha pijames.
+  ['llit-vero-vic', 'Llençols de Vero i Víc'], ['llit-manel', 'Llençols de Manel'], ['llit-gala', 'Llençols de Gala'], ['llit-aran', 'Llençols d\'Arann'],
+  ['tov-vero', 'Tovallola de Vero'], ['tov-vic', 'Tovallola de Víc'], ['tov-manel', 'Tovallola de Manel'], ['tov-gala', 'Tovallola de Gala'], ['tov-aran', 'Tovallola d\'Arann'],
+  ['pij-manel', 'Pijama de Manel'], ['pij-gala', 'Pijama de Gala'], ['pij-aran', 'Pijama d\'Arann']];
+// Al Poblet, Manel, Gala i Arann hi dormen poques nits: els seus llençols i pijames, una vegada al mes. A Beni no hi ha pijames.
 const LL_MENSUALS = ['llit-manel', 'llit-gala', 'llit-aran', 'pij-manel', 'pij-gala', 'pij-aran'];
 const llCoses = casa => LL_COSES.filter(([k]) => casa === 'poblet' || llTipus(k) !== 'pijama');
 const llDies = (casa, k) => casa === 'poblet' && LL_MENSUALS.includes(k) ? LL_MES : LL_DIES;
@@ -885,7 +885,7 @@ function llencols() {
   };
   const n = llCoses(casa).filter(([k]) => sel[k]).length;
   const grup = (titol, tipus) => { const a = llCoses(casa).filter(([k]) => llTipus(k) === tipus); return a.length ? '<h2>' + titol + '</h2>' + a.map(fila).join('') : ''; };
-  return header(t, '') + '<div class="tria">' + Object.keys(LL_CASES).map(c => '<button class="' + (c === casa ? 'act' : '') + '" onclick="llTria(\'' + c + '\')">' + LL_CASES[c] + '</button>').join('') + '</div><p class="mut">Tria els que has llevat. S\'apunta la data de hui. Avisa passades 2 setmanes' + (casa === 'poblet' ? '; els llençols i pijames de Manel, Gala i Aran, passat un mes' : '') + '.</p>' +
+  return header(t, '') + '<div class="tria">' + Object.keys(LL_CASES).map(c => '<button class="' + (c === casa ? 'act' : '') + '" onclick="llTria(\'' + c + '\')">' + LL_CASES[c] + '</button>').join('') + '</div><p class="mut">Tria els que has llevat. S\'apunta la data de hui. Avisa passades 2 setmanes' + (casa === 'poblet' ? '; els llençols i pijames de Manel, Gala i Arann, passat un mes' : '') + '.</p>' +
     grup('Llençols', 'llençols') + grup('Tovalloles', 'tovallola') + grup('Pijames', 'pijama') +
     '<button class="btn wide"' + (n ? '' : ' disabled style="opacity:.4"') + ' onclick="llLleva()">Llevats hui' + (n ? ' (' + n + ')' : '') + '</button>';
 }
