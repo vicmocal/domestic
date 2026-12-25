@@ -2154,8 +2154,8 @@ function vista(k) {
 }
 // Cases i Vehicles ensenyen només la fulla (Víc, 22/12/2026). Les fitxes ja no ixen enlloc, però les seues dades
 // continuen al full compartit i les pantalles de més avall, sense enllaç, per si es volen recuperar.
-// Al mòbil de Vero, Cases es queda en blanc (només a la pantalla: les dades arriben igualment a tots els mòbils).
-const enBlanc = k => k === 'cases' && dpJo() === 'vero';
+// Al mòbil de Vero, Cases i Activitats feretes es queden en blanc (només a la pantalla: les dades arriben igualment a tots els mòbils).
+const enBlanc = k => (k === 'cases' || k === 'feretes') && dpJo() === 'vero';
 const vistaPantalla = k => enBlanc(k) ? header(FITXES[k].t, '') : vistes(k).length ? vista(k) : header(FITXES[k].t, '') + '<div class="empty">La fulla encara no ha arribat a este mòbil. Comprova la connexió i torna a entrar.</div>';
 const vistaAra = k => { const vs = vistes(k); return vs.find(x => x.id === ui.vista) || vs[0]; };
 // Tocar una cel·la obri baix un quadre amb la nota i, si no és una fórmula ni la capçalera, el valor per a canviar-lo.
@@ -2520,7 +2520,7 @@ function render(keepFocus) {
   else if (p[0] === 'personals') h = personals(p[1]);
   else if (p[0] === 'privat') h = privat();
   else if (p[0] === 'meu') h = meuFull(p[1], p[2]);
-  else if (p[0] === 'feretes') h = simple('l1', 'Activitats feretes', '');
+  else if (p[0] === 'feretes') h = enBlanc('feretes') ? header('Activitats feretes', '') : simple('l1', 'Activitats feretes', '');
   else if (p[0] === 'e') { const e = ESPAIS.find(x => x[0] === p[1]), x = espaisNous().find(x => x.dades.lid === p[1]); h = e ? simple(e[0], e[1], 'espais') : x ? simple(x.dades.lid, nice(x.text), 'espais').replace('<h1>', '<h1 onclick="go(\'edit/' + x.id + '\')">') : home(); }
   else if (p[0] === 'llista') { const x = items[p[1]]; h = x ? simple(x.dades.lid, nice(x.text), x.dades.grup === 'menu' ? 'menu' : 'llistes').replace('<h1>', '<h1 onclick="go(\'edit/' + x.id + '\')">') : home(); }
   else if (p[0] === 'edit') h = edit(p[1]);
