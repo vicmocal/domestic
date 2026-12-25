@@ -262,7 +262,7 @@ function home() {
     t('menu', '🍽️', 'Menú') +
     t('l/acudits', '😄', 'Acudits', all('acudits').length ? all('acudits').filter(i => i.estat !== 1).length + ' per contar' : '') +
     t('regals', '🎁', 'Regals', '', true) +
-    t('privat', '🩺', 'Metges i escola', '', true) +
+    (senseMetges() ? '' : t('privat', '🩺', 'Metges i escola', '', true)) +
     fpLlista().map(f => b('fpEntra(\'' + f.clau + '\')', esc(f.ic || '📄'), esc(f.nom), f.clau === 'mora' && Number(LS.get('mora_avisos', 0)) ? bombolla(Number(LS.get('mora_avisos', 0)), '#e0761e', 'Avisos') : '', true)).join('') +
     Object.keys(FITXES).map(k => t('f/' + k, FITXES[k].ic, FITXES[k].t, fitxesAvis(k))).join('') +
     t('llencols', '🛏️', 'Llençols i tovalloles', llBombolla()) +
@@ -1187,7 +1187,11 @@ const tqText = c => (c / 100).toFixed(2).replace('.', ',');
 // Botó de càmera de Despeses. La foto ha d'entrar en el formulari quan canvia la ruta (tqNova).
 let tqNova = null;
 function tqFoto(camera) {
-  if (!LS.get('privat', null)) { alert('Per a llegir tiquets, este mòbil ha de tindre activada la secció «Metges i escola»: el lector de fotos va amb eixe script.'); return; }
+  if (!LS.get('privat', null)) {
+    if (!senseMetges()) alert('Per a llegir tiquets, este mòbil ha de tindre activada la secció «Metges i escola»: el lector de fotos va amb eixe script.');
+    else if (confirm('Per a llegir tiquets, primer has d\'activar el teu Drive en este mòbil. Vols anar-hi ara?')) go('privat');
+    return;
+  }
   if (ui.dp && ui.dp.treballant) return;
   triaFitxers(camera, fs => {
     const x = fs.find(f => /^image\/|^application\/pdf$/.test(f.type) && f.size < 30e6);
@@ -1273,7 +1277,7 @@ const dppNomMes = m => new Date(m + '-15T12:00').toLocaleDateString('ca', { mont
 function dppMou(n) { const d = new Date(dpp.mes + '-15T12:00'); d.setMonth(d.getMonth() + n); dpp.mes = fxISO(d).slice(0, 7); render(); }
 function personals(id) {
   const cap = header('Despeses', '') + dpTabs(1);
-  if (!LS.get('privat', null)) return cap + '<div class="lock"><span>🔒</span><p><b>Primer has d\'activar «Metges i escola»</b></p><p class="mut">Les teues despeses personals es guarden al teu Drive amb el mateix script privat. Ningú més les veu des de l\'app.</p><button class="btn wide" onclick="go(\'privat\')">Anar a «Metges i escola»</button></div>';
+  if (!LS.get('privat', null)) return cap + '<div class="lock"><span>🔒</span><p><b>Primer has d\'activar ' + (senseMetges() ? 'el teu Drive' : '«Metges i escola»') + '</b></p><p class="mut">Les teues despeses personals es guarden al teu Drive amb el mateix script privat. Ningú més les veu des de l\'app.</p><button class="btn wide" onclick="go(\'privat\')">' + (senseMetges() ? 'Activar el meu Drive' : 'Anar a «Metges i escola»') + '</button></div>';
   if (!dpp.d) return cap + '<div class="lock"><span>🔒</span><p class="mut">Només s\'obri amb la teua empremta.</p>' + dppAvis() + '<button class="btn wide" onclick="dppObri()"' + (dpp.treballant ? ' disabled>Obrint…' : '>Obrir') + '</button></div>';
   if (id === 'renda') return rendaPantalla();
   if (id) return dppForm(id);
@@ -1471,7 +1475,7 @@ function pvActiva() {
   if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url) || !key) { alert('Falta l\'adreça (acaba en /exec) o la clau.'); return; }
   return pvFes(async meu => {
     if (!meu.cred) {
-      const c = await navigator.credentials.create({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), rp: { name: 'DomesTIC' }, user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'metges-escola', displayName: 'Metges i escola' }, pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }], authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged' }, timeout: 60000 } });
+      const c = await navigator.credentials.create({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), rp: { name: 'DomesTIC' }, user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'metges-escola', displayName: senseMetges() ? 'El meu Drive' : 'Metges i escola' }, pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }], authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged' }, timeout: 60000 } });
       meu.cred = b64(c.rawId);
     }
     const g = await pvBaixa(url, key);
@@ -1488,7 +1492,7 @@ function pvObri() {
   });
 }
 function pvLleva() {
-  if (!confirm('Llevar aquesta secció d\'aquest aparell? Els documents del Drive no es toquen.')) return;
+  if (!confirm(senseMetges() ? 'Desconnectar el teu Drive d\'este mòbil? El que hi ha al Drive no es toca. Per a tornar a activar-lo necessitaràs l\'adreça i la clau.' : 'Llevar aquesta secció d\'aquest aparell? Els documents del Drive no es toquen.')) return;
   ['dt_privat', 'dt_mora_avisos', 'dt_mora_cridats'].forEach(k => localStorage.removeItem(k)); pv = PV_NOU(); render();
 }
 const pvUrl = u => /^https:\/\/(drive|docs)\.google\.com\//.test(u || '') ? esc(u) : '';
@@ -1754,8 +1758,10 @@ function pvFitxa() {
     '<button class="btn wide" onclick="pvGuarda()"' + dis + '>' + (pv.treballant ? esc(N.pas || 'Guardant…') : 'Guardar al Drive') + '</button>';
 }
 function privat() {
-  if (pv.grups && pv.nou) return pvFitxa();
-  const t = header('Metges i escola', ''), msg = pv.msg ? '<p class="mut" style="color:var(--warn)">' + esc(pv.msg) + '</p>' : '';
+  const drive = senseMetges();
+  if (pv.grups && pv.nou && !drive) return pvFitxa();
+  const t = drive ? header('El meu Drive', 'personals') : header('Metges i escola', ''), msg = pv.msg ? '<p class="mut" style="color:var(--warn)">' + esc(pv.msg) + '</p>' : '';
+  if (drive && LS.get('privat', null)) return t + '<div class="lock"><span>✅</span><p><b>El teu Drive està activat en este mòbil</b></p><p class="mut">Ja pots llegir tiquets i apuntar despeses personals.</p><button class="btn wide" onclick="go(\'personals\')">Anar a les despeses personals</button></div><button class="btn del wide" onclick="pvLleva()">Desconnectar el meu Drive</button>';
   if (pv.grups) {
     const s = pvTria();
     return t + (pv.msg ? '<p class="mut">' + esc(pv.msg) + '</p>' : '') +
@@ -1767,7 +1773,7 @@ function privat() {
   }
   const dis = pv.treballant ? ' disabled' : '';
   if (LS.get('privat', null)) return t + '<div class="lock"><span>🔒</span><p class="mut">Només s\'obri amb la teua empremta.</p>' + msg + '<button class="btn wide" onclick="pvObri()"' + dis + '>' + (pv.treballant ? 'Obrint…' : 'Obrir') + '</button></div>';
-  return t + '<div class="lock" style="padding:24px 0 8px"><span>🔒</span><p><b>Encara no està activada en aquest aparell</b></p><p class="mut">Cada persona connecta el seu Drive. L\'adreça i la clau es queden només en aquest mòbil: ningú més veu els teus documents des de l\'app.</p></div>' +
+  return t + '<div class="lock" style="padding:24px 0 8px"><span>🔒</span><p><b>' + (drive ? 'Encara no està activat en este mòbil' : 'Encara no està activada en aquest aparell') + '</b></p><p class="mut">' + (drive ? 'Servix per a llegir tiquets i per a les teues despeses personals. L\'adreça i la clau es queden només en este mòbil: ningú més veu el que hi guardes des de l\'app.' : 'Cada persona connecta el seu Drive. L\'adreça i la clau es queden només en aquest mòbil: ningú més veu els teus documents des de l\'app.') + '</p></div>' +
     '<label>Adreça del teu script privat</label><input id="pv_u" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec" value="' + esc(pv.url) + '" oninput="pv.url=this.value">' +
     '<label>Clau privada</label><input id="pv_k" autocomplete="off" value="' + esc(pv.key) + '" oninput="pv.key=this.value">' + msg +
     '<button class="btn wide" onclick="pvActiva()"' + dis + '>' + (pv.treballant ? 'Activant…' : 'Activar amb la meua empremta') + '</button>';
@@ -2155,6 +2161,9 @@ function vista(k) {
 // Cases i Vehicles ensenyen només la fulla (Víc, 22/12/2026). Les fitxes ja no ixen enlloc, però les seues dades
 // continuen al full compartit i les pantalles de més avall, sense enllaç, per si es volen recuperar.
 // Al mòbil de Vero, Cases i Activitats feretes es queden en blanc (només a la pantalla: les dades arriben igualment a tots els mòbils).
+// Vero no té la secció «Metges i escola». El seu script privat, que fa falta per a les despeses personals i
+// per a llegir tiquets, s'activa i es lleva a la mateixa ruta (#privat), que en el seu mòbil és «El meu Drive».
+const senseMetges = () => dpJo() === 'vero';
 const enBlanc = k => (k === 'cases' || k === 'feretes') && dpJo() === 'vero';
 const vistaPantalla = k => enBlanc(k) ? header(FITXES[k].t, '') : vistes(k).length ? vista(k) : header(FITXES[k].t, '') + '<div class="empty">La fulla encara no ha arribat a este mòbil. Comprova la connexió i torna a entrar.</div>';
 const vistaAra = k => { const vs = vistes(k); return vs.find(x => x.id === ui.vista) || vs[0]; };
@@ -2475,7 +2484,8 @@ function config() {
     '<button class="btn wide" onclick="saveCfg()">Guardar i sincronitzar</button>' +
     '<p class="mut" style="margin-top:20px">' + Object.values(items).filter(i => !i.esborrat).length + ' elements en aquest mòbil · ' + Object.keys(pending).length + ' canvis pendents d\'enviar.</p>' +
     '<button class="btn sec wide" onclick="resync()">Tornar a baixar-ho tot</button>' +
-    (cfg.url ? '<button class="btn sec wide" onclick="copyLink()">Copiar l\'enllaç per connectar un altre aparell</button><p class="mut">Envia\'l només a qui ha de fer servir l\'app: porta la clau dins.</p>' : '');
+    (cfg.url ? '<button class="btn sec wide" onclick="copyLink()">Copiar l\'enllaç per connectar un altre aparell</button><p class="mut">Envia\'l només a qui ha de fer servir l\'app: porta la clau dins.</p>' : '') +
+    (senseMetges() ? '<button class="btn sec wide" onclick="go(\'privat\')">El meu Drive</button><p class="mut">Per a llegir tiquets i per a les despeses personals.</p>' : '');
 }
 function saveCfg() { cfg = { url: $('#c_url').value.trim(), key: $('#c_key').value.trim() }; LS.set('cfg', cfg); since = 0; persist(); sync().then(() => go('')); }
 function copyLink() {
