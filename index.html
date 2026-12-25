@@ -264,7 +264,7 @@ function home() {
     t('regals', '🎁', 'Regals', '', true) +
     (senseMetges() ? '' : t('privat', '🩺', 'Metges i escola', '', true)) +
     fpLlista().map(f => b('fpEntra(\'' + f.clau + '\')', esc(f.ic || '📄'), esc(f.nom), f.clau === 'mora' && Number(LS.get('mora_avisos', 0)) ? bombolla(Number(LS.get('mora_avisos', 0)), '#e0761e', 'Avisos') : '', true)).join('') +
-    Object.keys(FITXES).map(k => t('f/' + k, FITXES[k].ic, FITXES[k].t, fitxesAvis(k))).join('') +
+    Object.keys(FITXES).filter(k => !enBlanc(k)).map(k => t('f/' + k, FITXES[k].ic, FITXES[k].t, fitxesAvis(k))).join('') +
     t('llencols', '🛏️', 'Llençols i tovalloles', llBombolla()) +
     t('espais', '📍', 'Espais') +
     t('llistes', '🧳', 'Viatges') +
@@ -2162,7 +2162,7 @@ function vista(k) {
 }
 // Cases i Vehicles ensenyen només la fulla (Víc, 22/12/2026). Les fitxes ja no ixen enlloc, però les seues dades
 // continuen al full compartit i les pantalles de més avall, sense enllaç, per si es volen recuperar.
-// Al mòbil de Vero, Cases i Activitats feretes es queden en blanc (només a la pantalla: les dades arriben igualment a tots els mòbils).
+// Al mòbil de Vero, Cases i Activitats feretes no ixen a l'inici i la seua ruta queda en blanc (només a la pantalla: les dades arriben igualment a tots els mòbils).
 // Vero no té la secció «Metges i escola». El seu script privat, que fa falta per a les despeses personals i
 // per a llegir tiquets, s'activa i es lleva a la mateixa ruta (#privat), que en el seu mòbil és «El meu Drive».
 const senseMetges = () => dpJo() === 'vero';
