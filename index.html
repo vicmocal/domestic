@@ -677,7 +677,8 @@ function addSimple(l) {
   const extra = {};
   if (SIMPLE[l] && SIMPLE[l].grup && ui.grup) extra.seccio = ui.grup;
   if (SIMPLE[l] && SIMPLE[l].ull && !esMeua(l)) extra.dades = Object.assign({}, extra.dades, { vis: true });
-  if (SIMPLE[l] && SIMPLE[l].dalt) { extra.estat = 1; extra.pos = posDalt(l); }
+  // Activitats feretes, Tasques i Converses: les noves naixen dalt del tot i marcades.
+  if (SIMPLE[l] && (SIMPLE[l].dalt || SIMPLE[l].ara)) { extra.estat = 1; extra.pos = posDalt(l); }
   if (REGALS_LL.includes(l) && !ui.grup) { const p = prompt('Per a qui és?'); if (!p) return; extra.seccio = p.trim(); }
   create(l, v, extra); ui.q = ''; render();
   const el = $('#nou'); if (el) el.focus();
