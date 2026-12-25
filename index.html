@@ -1051,12 +1051,20 @@ async function dpGuarda(id) {
 const TQ_MARQUES = [ // [com ix al tiquet (sense accents), nom, categoria personal, és compra de menjar]
   [/\bconsum\b/, 'Consum', 'Menjar', 1], [/\bmercadona\b/, 'Mercadona', 'Menjar', 1], [/\blidl\b/, 'Lidl', 'Menjar', 1], [/\bcarrefour\b/, 'Carrefour', 'Menjar', 1],
   [/\baldi\b/, 'Aldi', 'Menjar', 1], [/\balcampo\b/, 'Alcampo', 'Menjar', 1], [/\bmasymas\b/, 'Masymas', 'Menjar', 1], [/\bdia (retail|%)/, 'Dia', 'Menjar', 1],
-  [/\bikea\b/, 'Ikea', 'Casa'], [/\bleroy ?merlin\b/, 'Leroy Merlin', 'Casa'], [/\bbauhaus\b/, 'Bauhaus', 'Casa'], [/\bobramat\b|\bbricomart\b/, 'Obramat', 'Casa'], [/\bted[i1]\b/, 'Tedi', 'Casa'],
-  [/\bdecathlon\b/, 'Decathlon', 'Oci'], [/\bfnac\b/, 'Fnac', 'Oci'], [/\bamazon\b/, 'Amazon', ''], [/\bel corte ingles\b/, 'El Corte Inglés', ''], [/\bmediamarkt\b|\bmedia markt\b/, 'MediaMarkt', 'Casa'],
-  [/\bzara\b/, 'Zara', 'Roba'], [/\bprimark\b/, 'Primark', 'Roba'], [/\bkiabi\b/, 'Kiabi', 'Roba'], [/\bmiscota\b/, 'Miscota', ''], [/\bkiwoko\b/, 'Kiwoko', ''],
-  [/\brepsol\b/, 'Repsol', 'Transport'], [/\bcepsa\b|\bmoeve\b/, 'Cepsa', 'Transport'], [/\bballenoil\b/, 'Ballenoil', 'Transport'], [/\bplenoil\b|\bplenergy\b/, 'Plenergy', 'Transport'], [/\brenfe\b/, 'Renfe', 'Transport'],
+  [/\bcharter\b/, 'Charter', 'Menjar', 1], [/\beroski\b/, 'Eroski', 'Menjar', 1], [/\bfamily ?cash\b/, 'Family Cash', 'Menjar', 1], [/\bsupeco\b/, 'Supeco', 'Menjar', 1], [/\bherbolario navarro\b/, 'Herbolario Navarro', 'Menjar', 1], [/\bcostco\b/, 'Costco', 'Menjar', 1],
+  [/\bikea\b/, 'Ikea', 'Casa'], [/\bleroy ?merlin\b/, 'Leroy Merlin', 'Casa'], [/\bbauhaus\b|\bwerkhaus\b/, 'Bauhaus', 'Casa'], [/\bobramat\b|\bbricomart\b|\bbricoman\b/, 'Obramat', 'Casa'], [/\bted[i1]\b/, 'Tedi', 'Casa'],
+  [/\bjysk\b/, 'Jysk', 'Casa'], [/\bconforama\b/, 'Conforama', 'Casa'], [/\bzara home\b/, 'Zara Home', 'Casa'], [/\bbricodepot\b|\bbrico depot\b/, 'Brico Depôt', 'Casa'], [/\bworten\b/, 'Worten', 'Casa'], [/\bcecotec\b/, 'Cecotec', 'Casa'], [/\bpccomponentes\b/, 'PcComponentes', 'Casa'],
+  [/\bdecathlon\b/, 'Decathlon', 'Oci'], [/\bfnac\b/, 'Fnac', 'Oci'], [/\bcasa del libro\b/, 'Casa del Libro', 'Oci'], [/\bjuguettos\b/, 'Juguettos', 'Regals'], [/\btoy planet\b/, 'Toy Planet', 'Regals'], [/\bflying tiger\b/, 'Flying Tiger', 'Regals'],
+  [/\bamazon\b/, 'Amazon', ''], [/\bel corte ingles\b/, 'El Corte Inglés', ''], [/\bmedia ?markt\b/, 'MediaMarkt', 'Casa'],
+  [/\bzara\b/, 'Zara', 'Roba'], [/\bprimark\b/, 'Primark', 'Roba'], [/\bkiabi\b/, 'Kiabi', 'Roba'], [/\blefties\b/, 'Lefties', 'Roba'], [/\bh ?& ?m\b/, 'H&M', 'Roba'], [/\bc&a\b/, 'C&A', 'Roba'], [/\bpull ?& ?bear\b/, 'Pull&Bear', 'Roba'], [/\bstradivarius\b/, 'Stradivarius', 'Roba'], [/\bbershka\b/, 'Bershka', 'Roba'], [/\bsprinter\b/, 'Sprinter', 'Roba'],
+  [/\bmiscota\b/, 'Miscota', ''], [/\bkiwoko\b/, 'Kiwoko', ''], [/\btiendanimal\b/, 'Tiendanimal', ''], [/\bcorreos\b/, 'Correos', ''], [/\bdruni\b/, 'Druni', ''], [/\bprimor\b/, 'Primor', ''], [/\bsephora\b/, 'Sephora', ''],
+  [/\bburger king\b/, 'Burger King', 'Menjar'], [/\bmc ?donald'?s?\b/, 'McDonald\'s', 'Menjar'], [/\btelepizza\b/, 'Telepizza', 'Menjar'], [/\bstarbucks\b/, 'Starbucks', 'Menjar'],
+  [/\brepsol\b/, 'Repsol', 'Transport'], [/\bcepsa\b|\bmoeve\b/, 'Cepsa', 'Transport'], [/\bballenoil\b/, 'Ballenoil', 'Transport'], [/\bplenoil\b|\bplenergy\b/, 'Plenergy', 'Transport'], [/\bgalp\b/, 'Galp', 'Transport'], [/\brenfe\b/, 'Renfe', 'Transport'], [/\bnorauto\b/, 'Norauto', 'Transport'],
   [/\bfarmacia\b/, 'Farmàcia', 'Salut']
 ];
+// El logotip sovint no es llig, però el NIF de l'empresa ix en tots els tiquets.
+const TQ_NIF = { A46103834: 'Mercadona', F46078986: 'Consum', A60195278: 'Lidl', A28425270: 'Carrefour', A28581882: 'Alcampo', A28164754: 'Dia', A28017895: 'El Corte Inglés', A28812618: 'Ikea', B84818442: 'Leroy Merlin',
+  D59474577: 'Bauhaus', B84406289: 'Obramat', A79935607: 'Decathlon', A15022510: 'Zara', A80500200: 'Fnac', W0184081H: 'Amazon' };
 // Els imports es puntuen pel que tenen escrit just davant, per si es repetixen i per si quadren amb l'IVA o el
 // canvi. El lector sovint separa les columnes, i per això no compta la línia sinó el text des de l'import anterior.
 function tqImports(text) {
@@ -1096,17 +1104,57 @@ function tqData(text, avui) { // la data vàlida que més es repetix; mai una de
   for (const x of t.matchAll(/(?<!\d)(\d{1,2})[ \-\/]+(?:de |d')?([a-z]{3})[a-z]*\.?[ \-\/]+(?:de |del )?(20\d\d)(?!\d)/g)) if (PV_MESOS[x[2]]) posa(x[3], PV_MESOS[x[2]], x[1]);
   return [...n].sort((a, b) => b[1] - a[1]).map(x => x[0])[0] || '';
 }
-function tqLloc(text) { // { nom, cat, tenda }: marca coneguda, tenda de Compra o la primera línia que parega un nom
-  const t = normT(text).replace(/\s+/g, ' '), troba = [];
-  TQ_MARQUES.forEach(([re, nom, cat, super_]) => { const i = t.search(re); if (i >= 0) troba.push({ i: cat === 'Salut' ? i + 1e4 : i, nom, cat, compra: super_ }); });
+// { nom, cat, tenda, altres }: per ordre, el NIF, una marca coneguda o tenda de Compra, i si no el que més parega el nom del negoci.
+function tqLloc(text) {
+  const t = normT(text).replace(/\s+/g, ' '), noms = tqNoms(text), troba = [];
+  const nif = Object.keys(TQ_NIF).find(k => new RegExp('(^|[^a-z0-9])' + [...k.toLowerCase()].join('[ .\\-]?') + '($|[^a-z0-9])').test(t));
+  const marca = nom => { const x = TQ_MARQUES.find(m => m[1] === nom); return { nom, cat: x[2], compra: x[3] }; };
+  if (nif) troba.push(Object.assign({ i: -1 }, marca(TQ_NIF[nif])));
+  TQ_MARQUES.forEach(([re, nom, cat, compra]) => { const i = t.search(re); if (i >= 0) troba.push({ i: cat === 'Salut' ? i + 1e4 : i, nom, cat, compra }); });
   tendes().forEach(nom => { const i = t.search(new RegExp('(^|[^a-z0-9])' + normT(nom).replace(/[^a-z0-9]+/g, '[^a-z0-9]+') + '($|[^a-z0-9])')); if (i >= 0 && normT(nom).length > 3 && !troba.some(x => x.nom === nom)) troba.push({ i, nom, cat: '' }); });
-  if (troba.length) { const x = troba.sort((a, b) => a.i - b.i)[0]; return { nom: x.compra ? 'Compra ' + x.nom : x.nom, cat: x.cat, tenda: tendes().includes(x.nom) ? x.nom : '' }; }
+  if (!troba.length) { // una lletra mal llegida en la capçalera: «MERCAD0NA», «Declathlon»
+    const caps = normT(String(text).split(/\n+/).filter(l => l.trim()).slice(0, 6).join(' ')).split(/[^a-z0-9]+/).map(w => w.replace(/0/g, 'o').replace(/1/g, 'i').replace(/5/g, 's')).filter(w => w !== 'consumo');
+    const x = TQ_MARQUES.find(m => /^[a-z]{6,}$/.test(normT(m[1])) && caps.some(w => tqQuasi(w, normT(m[1])))); if (x) troba.push(marca(x[1]));
+  }
+  if (troba.length) {
+    const x = troba.sort((a, b) => a.i - b.i)[0], nom = x.compra ? 'Compra ' + x.nom : x.nom;
+    return { nom, cat: x.cat, tenda: tendes().includes(x.nom) ? x.nom : '', altres: x.cat === 'Salut' ? [nom, ...noms].slice(0, 3) : [nom] };
+  }
   const cat = /gasoleo|gasolina|sin plomo|diesel/.test(t) ? 'Transport' : /restaurante?|cafeteria|comensal|\bmesa\b|\btaula\b/.test(t) ? 'Menjar' : '';
-  const soc = /[ ,]+(s\.? ?l\.? ?u?\.?|s\.? ?a\.? ?u?\.?|s\.? ?coop\.?.*|c\.? ?b\.?)$/i;
-  const ll = String(text).split(/\n+/).map(l => l.replace(/^\W*(factura|tique?t|ticket|simplificada|ordinaria|\s)+(?=\S)/i, '').trim()).filter(Boolean).slice(0, 8)
-    .filter(l => l.length <= 45 && (l.match(/[a-zà-ú]/gi) || []).length >= 3 && !/^\d|factura|tique?t|ticket|simplificad|copia|\b[cn]\.?i\.?f\b|tel[ef.:]|www|@|^(c\/|calle|carrer|av[dg]?a?\b|avenida|avinguda|pla[zç]a|mesa|taula)|bienvenid|benvingu|gracias|gràcies|registro|\bcaja\b|client|fecha|\bdata\b|\bhora\b/i.test(l));
-  const l = (ll.find(x => soc.test(x)) || ll[0] || '').replace(soc, '').replace(/^\W+|[\s,.:;*\-]+$/g, '');
-  return { nom: l && l === l.toUpperCase() ? l.toLowerCase().replace(/(^|[\s\-'(])([a-zà-ú])/g, (m, a, b) => a + b.toUpperCase()) : l, cat, tenda: '' };
+  return { nom: noms[0] || '', cat, tenda: '', altres: noms.slice(0, 3) };
+}
+function tqQuasi(a, b) { // iguals, o amb una sola lletra canviada, de més o de menys
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0; while (i < a.length && a[i] === b[i]) i++;
+  return a.length === b.length ? a.slice(i + 1) === b.slice(i + 1) : a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
+}
+// Possibles noms del negoci, del més al menys probable. Puntua com d'amunt està, si és una societat, si té el NIF
+// a prop, si es repetix i si quadra amb la web o el correu; i resta si pareix el client.
+function tqNoms(text) {
+  const soc = /[ ,]+(s\.? ?l\.? ?[upln]?\.?|s\.? ?a\.? ?u?\.?|s\.? ?coop\.?.*|c\.? ?b\.?)$/i, pla = x => normT(x).replace(/[^a-z0-9]/g, '');
+  const no = /^\d|factura|tique?t|ticket|simplificad|copia|\b[cn]\.?i\.?f\b|tel[ef.:]|tfno|www|@|^(c\/|calle|carrer|av[dg]?a?\b|avenida|avinguda|pla[zç]a|ctra|carretera|pol[ií]gon|edificio|mesa|taula|valencia|val[eè]ncia|espa(ñ|n)a|ruta|att\b|ref\b|re?cib|conforme|venta\b|total|import|sub ?total|bultos|kilos|volumen|cliente|electr[oò]nic)|bienvenid|benvingu|gracias|gràcies|registro|albar[aà]|client|fecha|\bdata\b|\bhora\b|efectiv|tarjeta|targeta|mastercard|\bvisa\b|contactless|comercia global|redsys|paytef|payments|caixabank|sabadell|\bbbva\b|santander|\biva\b|\bcaja\b(?! rural)|^caixa \d|canvi\b|cambio|entregad|descuent|descompt|articul/i;
+  const webs = [...normT(text).matchAll(/(?:@|www\.|https?:\/\/)([a-z0-9\-]+)\.(?:com|es|net|org|cat|eu|info|shop)\b/g)].map(m => m[1].replace(/-/g, '')).filter(w => !/^(gmail|hotmail|outlook|yahoo|icloud|live|agenciatributaria)$/.test(w));
+  const ll = String(text).split(/\n+/).map(l => l.trim()).filter(Boolean), tot = pla(text), n = new Map();
+  const posa = (l, i, p) => {
+    l = l.replace(/^\W*(factura|tique?t|ticket|simplificada|ordinaria|\s)+(?=\S)/i, '').trim();
+    if (l.length > 45 || (l.match(/[a-zà-ú]/gi) || []).length < 3 || no.test(l.replace(/^[^a-zà-ú0-9]+/i, '')) || /:|\d[.,]\d\d(?!\d)/.test(l)) return;
+    const net = l.replace(soc, '').replace(/^\W+|[\s,.:;*\-(]+$/g, ''), k = pla(net);
+    if (k.length < 3) return;
+    p += (net !== l && soc.test(l) ? 4 : 0) + Math.max(0, 5 - i) + (/^[^a-zà-ú]+$/.test(l) ? 1 : 0) + Math.min(tot.split(k).length - 2, 2);
+    if (k.length > 3 && webs.some(w => w.includes(k) || (w.length > 4 && k.includes(w)))) p += 5;
+    if (ll.slice(Math.max(0, i - 2), i + 3).some(x => /\b[a-hjnpqrsuvw][ .\-]?\d{2}[ .\-]?\d{3}[ .\-]?\d{2}[ .\-]?[0-9a-j]\b/i.test(x))) p += 2;
+    if (/client|\batt\b|destinatari|direcci[oó]n de/i.test(ll.slice(Math.max(0, i - 2), i).join(' ')) || ll.slice(i, i + 3).some(x => /\b\d{8} ?-?[a-z]\b/i.test(x))) p -= 6;
+    // Un logotip en dos línies: «CBL / LOGISTICA».
+    const seg = ll[i + 1] || ''; let nom = net;
+    if (net === l && /^\S{2,5}$/.test(net) && /^[A-ZÀ-Ú]{4,14}$/.test(seg) && !no.test(seg)) nom += ' ' + seg;
+    const v = n.get(k); if (!v || v.p < p) n.set(k, { p, i, nom });
+  };
+  ll.forEach((l, i) => {
+    posa(l, i, 0);
+    if (l.length > 45) for (const m of l.matchAll(/(?<=^|[\s(])((?:[A-ZÀ-Ú0-9&][\wÀ-ú&.'\-]* ){1,5}?)(S\.? ?[LA]\.?(?: ?U\.?)?)(?=[\s,(.]|$)/g)) posa(m[1].trim() + ' ' + m[2], i, 0);
+  });
+  const nom = x => x === x.toUpperCase() ? x.toLowerCase().replace(/(^|[\s\-'(.])([a-zà-ú]+)/g, (m, a, b) => a + (b.length < 5 && !/[aeiouyà-ú]/.test(b) ? b.toUpperCase() : b[0].toUpperCase() + b.slice(1))) : x;
+  return [...n.values()].filter((x, i, a) => x.p > 0 && x.p >= Math.max(...a.map(y => y.p)) - 6).sort((a, b) => b.p - a.p || a.i - b.i).map(x => nom(x.nom)).filter((x, i, a) => a.indexOf(x) === i);
 }
 const tqText = c => (c / 100).toFixed(2).replace('.', ',');
 // Botó de càmera de Despeses. La foto ha d'entrar en el formulari quan canvia la ruta (tqNova).
@@ -1139,20 +1187,22 @@ async function tqLlig(f, foto) {
     if (!f.tocat.text) f.text = lloc.nom;
     if (!f.tocat.data && data) f.data = data;
     f.cat = lloc.cat; f.tenda = lloc.tenda && lloc.nom; f.nomTenda = lloc.tenda;
-    foto.altres = imports.slice(0, 4); foto.estat = 'llegit'; foto.falta = [!imports.length && 'l\'import', !lloc.nom && 'on és', !data && 'la data'].filter(Boolean);
+    foto.altres = imports.slice(0, 4); foto.noms = lloc.altres; foto.estat = 'llegit'; foto.falta = [!imports.length && 'l\'import', !lloc.nom && 'on és', !data && 'la data'].filter(Boolean);
   } catch (e) {
     if (f.foto !== foto) return;
     foto.estat = 'error'; foto.msg = /\(lector\)/.test(e.message) ? 'El lector de fotos no està activat en el teu script.' : e.message;
   }
   if (ui.dp === f && !f.treballant && !f.fet) render(true);
 }
+function tqNom(n) { ui.dp.text = ui.dp.foto.noms[n]; ui.dp.tocat.text = true; render(); }
 function tqImport(c) { ui.dp.import = tqText(c); ui.dp.tocat.import = true; render(); }
 function tqCap(f, dis) { // la part de dalt del formulari quan ve d'una foto
   const x = f.foto, c = dpCentims(f.import);
   const nota = x.estat === 'llegint' ? '🔎 Llegint el tiquet…' : x.estat === 'error' ? 'No s\'ha pogut llegir: ' + x.msg + ' Ompli-ho tu.' : x.falta.length ? 'No he trobat ' + x.falta.join(' ni ') + '. Revisa-ho.' : 'Això és el que he llegit. Revisa l\'import.';
   return '<div style="display:flex;gap:12px;align-items:center;margin-bottom:10px"><div class="pvn" style="margin:0"><div>' + (x.src ? '<img src="' + x.src + '" alt="Foto del tiquet">' : '📕') + '</div></div><div><div class="mut"' + (x.estat === 'error' ? ' style="color:var(--warn)"' : '') + '>' + esc(nota) + '</div>' +
     '<button class="btn sec" style="margin-top:8px;padding:8px 12px;font-size:14px" onclick="tqFoto(1)"' + dis + '>📷 Una altra foto</button></div></div>' +
-    (x.altres.length > 1 ? '<div class="chips" style="margin:0 0 10px;justify-content:center">' + x.altres.map(v => '<button class="' + (v === c ? 'act' : '') + '" onclick="tqImport(' + v + ')"' + dis + '>' + dpEur(v) + '</button>').join('') + '</div>' : '');
+    (x.altres.length > 1 ? '<div class="chips" style="margin:0 0 10px;justify-content:center">' + x.altres.map(v => '<button class="' + (v === c ? 'act' : '') + '" onclick="tqImport(' + v + ')"' + dis + '>' + dpEur(v) + '</button>').join('') + '</div>' : '') +
+    ((x.noms || []).length > 1 ? '<div class="chips" style="margin:0 0 10px;justify-content:center">' + x.noms.map((v, i) => '<button class="' + (v === f.text ? 'act' : '') + '" onclick="tqNom(' + i + ')"' + dis + '>' + esc(v) + '</button>').join('') + '</div>' : '');
 }
 // Avisa si ja n'hi ha una d'igual: en acabar una compra també es pot apuntar.
 function tqRepetida(f) {
