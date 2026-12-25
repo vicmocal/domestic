@@ -2098,6 +2098,7 @@ function fxMes(data, mesos) {
 }
 const fxVenc = (k, id) => all(k + '-el').filter(e => e.seccio === 'Venciments' && e.dades.data && items[e.dades.fitxa] && !items[e.dades.fitxa].esborrat && (!id || e.dades.fitxa === id)).sort((a, b) => a.dades.data.localeCompare(b.dades.data));
 function fitxesAvis(k) { // bombolles a l'inici: vençuts (roig) i pròxims 30 dies (taronja)
+  if (enBlanc(k)) return '';
   const vs = vistes(k), d = vs.length ? vistaVenc(vs[0]).map(x => x.n) : [], v = d.filter(n => n < 0).length, p = d.filter(n => n >= 0 && n <= FX_AVIS).length;
   return [v ? bombolla(v, fxColor(-1), 'Vençuts') : '', p ? bombolla(p, fxColor(0), 'Vencen prompte') : ''].filter(Boolean).join(' ');
 }
@@ -2151,7 +2152,9 @@ function vista(k) {
 }
 // Cases i Vehicles ensenyen només la fulla (Víc, 22/12/2026). Les fitxes ja no ixen enlloc, però les seues dades
 // continuen al full compartit i les pantalles de més avall, sense enllaç, per si es volen recuperar.
-const vistaPantalla = k => vistes(k).length ? vista(k) : header(FITXES[k].t, '') + '<div class="empty">La fulla encara no ha arribat a este mòbil. Comprova la connexió i torna a entrar.</div>';
+// Al mòbil de Vero, Cases es queda en blanc (només a la pantalla: les dades arriben igualment a tots els mòbils).
+const enBlanc = k => k === 'cases' && dpJo() === 'vero';
+const vistaPantalla = k => enBlanc(k) ? header(FITXES[k].t, '') : vistes(k).length ? vista(k) : header(FITXES[k].t, '') + '<div class="empty">La fulla encara no ha arribat a este mòbil. Comprova la connexió i torna a entrar.</div>';
 const vistaAra = k => { const vs = vistes(k); return vs.find(x => x.id === ui.vista) || vs[0]; };
 // Tocar una cel·la obri baix un quadre amb la nota i, si no és una fórmula ni la capçalera, el valor per a canviar-lo.
 // Mentre està obert (ui.vsel), la sincronització no torna a pintar la pantalla.
