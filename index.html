@@ -822,23 +822,28 @@ function privada(sec) {
 // ---------- Llençols i tovalloles ----------
 // Cada persona porta una casa (com a la compra): Víc el Poblet i Vero Beni.
 // Items de la llista 'llencols' amb id fix 'll-<casa>-<clau>'; es creen la primera vegada que es marquen.
-// dades = { casa, tipus: 'llençols' | 'tovallola', data: últim dia que es van llevar, abans: el d'abans, per a desfer }.
-const LL_DIES = 14; // si en fa més que això, avisa
+// dades = { casa, tipus: 'llençols' | 'tovallola' | 'pijama', data: últim dia que es van llevar, abans: el d'abans, per a desfer }.
+const LL_DIES = 14, LL_MES = 30; // si en fa més que això, avisa
 const LL_COSES = [
   ['llit-vero-vic', 'Llençols de Vero i Víc'], ['llit-manel', 'Llençols de Manel'], ['llit-gala', 'Llençols de Gala'], ['llit-aran', 'Llençols d\'Aran'],
-  ['tov-vero', 'Tovallola de Vero'], ['tov-vic', 'Tovallola de Víc'], ['tov-manel', 'Tovallola de Manel'], ['tov-gala', 'Tovallola de Gala'], ['tov-aran', 'Tovallola d\'Aran']];
+  ['tov-vero', 'Tovallola de Vero'], ['tov-vic', 'Tovallola de Víc'], ['tov-manel', 'Tovallola de Manel'], ['tov-gala', 'Tovallola de Gala'], ['tov-aran', 'Tovallola d\'Aran'],
+  ['pij-manel', 'Pijama de Manel'], ['pij-gala', 'Pijama de Gala'], ['pij-aran', 'Pijama d\'Aran']];
+// Al Poblet, Manel, Gala i Aran hi dormen poques nits: els seus llençols i pijames, una vegada al mes. A Beni no hi ha pijames.
+const LL_MENSUALS = ['llit-manel', 'llit-gala', 'llit-aran', 'pij-manel', 'pij-gala', 'pij-aran'];
+const llCoses = casa => LL_COSES.filter(([k]) => casa === 'poblet' || llTipus(k) !== 'pijama');
+const llDies = (casa, k) => casa === 'poblet' && LL_MENSUALS.includes(k) ? LL_MES : LL_DIES;
 const LL_CASES = { poblet: 'Poblet', beni: 'Beni' };
-const llTipus = k => k.startsWith('llit-') ? 'llençols' : 'tovallola';
+const llTipus = k => k.startsWith('llit-') ? 'llençols' : k.startsWith('pij-') ? 'pijama' : 'tovallola';
 const llData = (casa, k) => { const i = items['ll-' + casa + '-' + k]; return i && !i.esborrat && i.dades && i.dades.data || ''; };
 const llFa = data => -fxDies(data);
 const llFaTxt = n => n <= 0 ? 'hui' : n === 1 ? 'ahir' : 'fa ' + n + ' dies';
-const llTard = casa => LL_COSES.filter(([k]) => { const d = llData(casa, k); return d && llFa(d) > LL_DIES; });
-function llBombolla() { const n = shopJo() ? llTard(shopJo()).length : 0; return n ? bombolla(n, fxColor(-1), 'Fa més de 2 setmanes') : ''; }
+const llTard = casa => llCoses(casa).filter(([k]) => { const d = llData(casa, k); return d && llFa(d) > llDies(casa, k); });
+function llBombolla() { const n = shopJo() ? llTard(shopJo()).length : 0; return n ? bombolla(n, fxColor(-1), 'Toca llevar') : ''; }
 // L'avís dins de les Tasques pròpies. No es guarda enlloc: ix i se'n va sol segons les dates.
 function llTasca(l) {
   if (secOf(l) !== 'tasques' || !esMeua(l) || !shopJo()) return '';
   const casa = shopJo(), t = llTard(casa); if (!t.length) return '';
-  return '<div class="row" onclick="go(\'llencols\')"><div>🛏️</div><div class="t"><div>Llevar llençols i tovalloles</div><div class="sub neg">' +
+  return '<div class="row" onclick="go(\'llencols\')"><div>🛏️</div><div class="t"><div>' + (casa === 'poblet' ? 'Llevar llençols, tovalloles i pijames' : 'Llevar llençols i tovalloles') + '</div><div class="sub neg">' +
     t.map(([k, nom]) => esc(nom) + ' (' + llFaTxt(llFa(llData(casa, k))) + ')').join(' · ') + '</div></div><b class="cnt" style="background:' + fxColor(-1) + '">' + t.length + '</b></div>';
 }
 function llencols() {
@@ -848,14 +853,14 @@ function llencols() {
   const sel = ui.ll || (ui.ll = {});
   const fila = ([k, nom]) => {
     const d = llData(casa, k), n = d ? llFa(d) : 0, hui = d && n <= 0, on = hui || sel[k];
-    return '<div class="row ' + (on ? 'on' : '') + '"' + (hui ? '' : ' onclick="ui.ll[\'' + k + '\']=!ui.ll[\'' + k + '\'];render()"') + '><div class="chk">' + (on ? '✓' : '') + '</div><div class="t"><div>' + esc(nom) + '</div><div class="sub' + (n > LL_DIES ? ' neg' : '') + '">' +
+    return '<div class="row ' + (on ? 'on' : '') + '"' + (hui ? '' : ' onclick="ui.ll[\'' + k + '\']=!ui.ll[\'' + k + '\'];render()"') + '><div class="chk">' + (on ? '✓' : '') + '</div><div class="t"><div>' + esc(nom) + '</div><div class="sub' + (n > llDies(casa, k) ? ' neg' : '') + '">' +
       (hui ? 'Llevat hui' : d ? 'Última vegada: ' + fxData(d) + ' · ' + llFaTxt(n) : 'Encara sense data') + '</div></div>' +
       (hui ? '<button class="btn sec" style="padding:8px 12px;font-size:14px" onclick="llDesfa(\'' + k + '\')">Desfer</button>' : '') + '</div>';
   };
-  const n = LL_COSES.filter(([k]) => sel[k]).length;
-  return header(t + ' · ' + LL_CASES[casa], '') + '<p class="mut">Tria els que has llevat. S\'apunta la data de hui.</p>' +
-    '<h2>Llençols</h2>' + LL_COSES.filter(([k]) => llTipus(k) === 'llençols').map(fila).join('') +
-    '<h2>Tovalloles</h2>' + LL_COSES.filter(([k]) => llTipus(k) === 'tovallola').map(fila).join('') +
+  const n = llCoses(casa).filter(([k]) => sel[k]).length;
+  const grup = (titol, tipus) => { const a = llCoses(casa).filter(([k]) => llTipus(k) === tipus); return a.length ? '<h2>' + titol + '</h2>' + a.map(fila).join('') : ''; };
+  return header(t + ' · ' + LL_CASES[casa], '') + '<p class="mut">Tria els que has llevat. S\'apunta la data de hui. Avisa passades 2 setmanes' + (casa === 'poblet' ? '; els llençols i pijames de Manel, Gala i Aran, passat un mes' : '') + '.</p>' +
+    grup('Llençols', 'llençols') + grup('Tovalloles', 'tovallola') + grup('Pijames', 'pijama') +
     '<button class="btn wide"' + (n ? '' : ' disabled style="opacity:.4"') + ' onclick="llLleva()">Llevats hui' + (n ? ' (' + n + ')' : '') + '</button>';
 }
 function llPosa(k, data, abans) {
@@ -864,7 +869,7 @@ function llPosa(k, data, abans) {
 }
 function llLleva() {
   const hui = fxISO(fxAvui()), casa = shopJo();
-  for (const [k] of LL_COSES) if ((ui.ll || {})[k] && llData(casa, k) !== hui) llPosa(k, hui, llData(casa, k));
+  for (const [k] of llCoses(casa)) if ((ui.ll || {})[k] && llData(casa, k) !== hui) llPosa(k, hui, llData(casa, k));
   ui.ll = {}; persist(); render(); later();
 }
 function llDesfa(k) { const i = items['ll-' + shopJo() + '-' + k]; if (!i) return; llPosa(k, i.dades.abans || '', ''); persist(); render(); later(); }
