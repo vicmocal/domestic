@@ -269,7 +269,7 @@ function home() {
     t('espais', '📍', 'Espais') +
     t('llistes', '🧳', 'Viatges') +
     t('l/piscina', '🏊', 'Piscina', piBombolla()) +
-    t('feretes', '🧸', 'Activitats feretes') + '</div>';
+    (dpJo() === 'vero' ? '' : t('feretes', '🧸', 'Activitats feretes')) + '</div>';
 }
 
 const TENDES_BASE = ['Consum', 'Mercadona', 'Lidl', 'Carrefour', 'Miscota', 'Javi-Beni'];
