@@ -230,8 +230,8 @@ const SIMPLE = {
   converses: { t: 'Converses', check: true, ordre: true, ara: true },
   'converses-vero': { t: 'Converses', check: true, ordre: true, ara: true },
   acudits: { t: 'Acudits', check: true },
-  regals: { t: 'Regals', check: true, grup: 'Persona' },
-  'regals-vero': { t: 'Regals', check: true, grup: 'Persona' },
+  regals: { t: 'Regals', check: true, grup: 'Persona', persones: true },
+  'regals-vero': { t: 'Regals', check: true, grup: 'Persona', persones: true },
   receptes: { t: 'Menjars', check: false, grup: 'Categoria' },
   'menu-poblet': { t: 'Menú Poblet', check: false, dia: true },
   'menu-beni': { t: 'Menú Beni', check: false, dia: true },
@@ -539,9 +539,9 @@ function simple(l, title, back) {
   if (q) list = list.filter(i => (i.text + ' ' + i.notes + ' ' + i.seccio).toLowerCase().includes(q));
   let h = header(c.t || title, back);
   const ord = (a, b) => c.grups ? ((c.grups.indexOf(a) + 1 || 99) - (c.grups.indexOf(b) + 1 || 99)) || a.localeCompare(b) : a.localeCompare(b);
-  const grups = c.grup ? [...new Set(all(l).map(i => i.seccio).filter(Boolean))].sort(ord) : [];
+  const grups = c.grup ? [...new Set((c.persones ? personesDe(l) : []).concat(all(l).map(i => i.seccio)).filter(Boolean))].sort(c.persones ? () => 0 : ord) : [];
   if (c.grup) {
-    h += '<div class="tabs"><button class="' + (!ui.grup ? 'act' : '') + '" onclick="ui.grup=\'\';render()">Tots</button>' + grups.map(g => '<button class="' + (ui.grup === g ? 'act' : '') + '" onclick="ui.grup=this.dataset.g;render()" data-g="' + esc(g) + '">' + esc(g) + '</button>').join('') + '</div>';
+    h += '<div class="tabs"><button class="' + (!ui.grup ? 'act' : '') + '" onclick="ui.grup=\'\';render()">Tots</button>' + grups.map(g => '<button class="' + (ui.grup === g ? 'act' : '') + '" onclick="ui.grup=this.dataset.g;render()" data-g="' + esc(g) + '">' + esc(g) + '</button>').join('') + (c.persones ? '<button onclick="afegirPersona(\'' + l + '\')" aria-label="Afegir persona">＋</button>' : '') + '</div>';
     if (ui.grup) list = list.filter(i => i.seccio === ui.grup);
   }
   h += '<div class="add"><input id="nou" placeholder="' + (c.grup ? 'Afegir o buscar…' : 'Afegir…') + '" value="' + esc(ui.q) + '" oninput="ui.q=this.value;ui.crear=false;render(true)" onkeydown="if(event.key===\'Enter\')addSimple(\'' + l + '\')" autocomplete="off"><button class="btn" onclick="addSimple(\'' + l + '\')">+</button></div>';
@@ -560,9 +560,34 @@ function simple(l, title, back) {
   }
   if (!list.length && !avis && !(c.dia && q)) h += '<div class="empty">' + (q ? 'Res amb «' + esc(ui.q) + '». Prem + per afegir-ho.' : 'Res per ací.') + '</div>';
   if (c.ara && list.length) h += '<p class="mut">✓ es pot fer ara · ○ recordatori' + (c.ull ? ' · 👁 la veu la resta' : '') + '. ' + (l.startsWith('converses') ? 'Quan l\'hages tinguda, obri-la i esborra-la.' : 'Quan l\'acabes, obri-la i esborra-la.') + '</p>';
+  if (c.persones && ui.grup && !q) h += '<button class="btn sec wide" onclick="llevarPersona(\'' + l + '\')">Llevar «' + esc(ui.grup) + '»</button>';
   if (c.dalt && list.length) h += '<p class="mut">✓ important, va dalt · ○ idea per a més endavant.</p>';
   if (c.check && !c.ara && !c.dalt && done) h += '<button class="btn sec wide" onclick="ui.showDone=!ui.showDone;render()">' + (ui.showDone ? 'Amagar' : 'Mostrar') + ' els fets (' + done + ')</button>';
   return h;
+}
+// Regals: les persones (pestanyes) es guarden a l'item 'persones-<llista>' (dades.noms), així pot haver-hi persones sense regals encara.
+function personesDe(l) {
+  const it = items['persones-' + l];
+  if (it && !it.esborrat && it.dades && Array.isArray(it.dades.noms)) return it.dades.noms.slice();
+  return [...new Set(all(l).map(i => i.seccio).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+}
+function desaPersones(l, noms) {
+  const it = items['persones-' + l] || { id: 'persones-' + l, llista: '_persones', text: l, seccio: '', notes: '', estat: 0, pos: 0, dades: {}, esborrat: 0 };
+  it.esborrat = 0; it.dades = Object.assign({}, it.dades, { noms }); save(it);
+}
+function afegirPersona(l) {
+  const v = (prompt('Nom de la persona') || '').trim(); if (!v) return;
+  const noms = personesDe(l).concat(all(l).map(i => i.seccio).filter(Boolean)).filter((x, k, a) => a.indexOf(x) === k);
+  if (noms.some(x => x.toLowerCase() === v.toLowerCase())) { ui.grup = noms.find(x => x.toLowerCase() === v.toLowerCase()); render(); return; }
+  ui.grup = v; desaPersones(l, noms.concat(v));
+}
+function llevarPersona(l) {
+  const g = ui.grup; if (!g) return;
+  const seus = all(l).filter(i => i.seccio === g);
+  if (!confirm(seus.length ? g + ' té ' + seus.length + (seus.length === 1 ? ' regal' : ' regals') + '. Si la lleves, s\'esborraran també. Segur?' : 'Llevar «' + g + '»?')) return;
+  const ara = Date.now();
+  seus.forEach(i => { i.esborrat = 1; i.actualitzat = ara; items[i.id] = i; pending[i.id] = JSON.parse(JSON.stringify(i)); });
+  ui.grup = ''; desaPersones(l, personesDe(l).filter(x => x !== g));
 }
 function rowSimple(i, c) {
   const sub = [];
@@ -679,7 +704,7 @@ function addSimple(l) {
   if (SIMPLE[l] && SIMPLE[l].ull && !esMeua(l)) extra.dades = Object.assign({}, extra.dades, { vis: true });
   // Activitats feretes, Tasques i Converses: les noves naixen dalt del tot i marcades.
   if (SIMPLE[l] && (SIMPLE[l].dalt || SIMPLE[l].ara)) { extra.estat = 1; extra.pos = posDalt(l); }
-  if (REGALS_LL.includes(l) && !ui.grup) { const p = prompt('Per a qui és?'); if (!p) return; extra.seccio = p.trim(); }
+  if (REGALS_LL.includes(l) && !ui.grup) { const p = prompt('Per a qui és?'); if (!p) return; extra.seccio = p.trim(); if (items['persones-' + l] && !personesDe(l).includes(extra.seccio)) desaPersones(l, personesDe(l).concat(extra.seccio)); }
   create(l, v, extra); ui.q = ''; render();
   const el = $('#nou'); if (el) el.focus();
 }
