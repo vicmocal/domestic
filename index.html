@@ -264,8 +264,8 @@ function home() {
     t('menu', '🍽️', 'Menú') +
     (senseMetges() ? '' : t('l/acudits', '😄', 'Acudits', all('acudits').length ? all('acudits').filter(i => i.estat !== 1).length + ' per contar' : '')) +
     t('regals', '🎁', 'Regals', '', true) +
-    (senseMetges() ? '' : t('privat', '🩺', 'Metges i escola', '', true)) +
-    fpLlista().map(f => b('fpEntra(\'' + f.clau + '\')', esc(f.ic || '📄'), esc(f.nom), f.clau === 'mora' && Number(LS.get('mora_avisos', 0)) ? bombolla(Number(LS.get('mora_avisos', 0)), '#e0761e', 'Avisos') : '', true)).join('') +
+    (senseMetges() ? '' : t('privat', '🩺', 'Metges i escola')) +
+    fpLlista().map(f => t('meu/' + f.clau, esc(f.ic || '📄'), esc(f.nom), f.clau === 'mora' && Number(LS.get('mora_avisos', 0)) ? bombolla(Number(LS.get('mora_avisos', 0)), '#e0761e', 'Avisos') : '')).join('') +
     Object.keys(FITXES).filter(k => !enBlanc(k)).map(k => t('f/' + k, FITXES[k].ic, FITXES[k].t, fitxesAvis(k))).join('') +
     t('llencols', '🛏️', 'Llençols i tovalloles', llBombolla()) +
     t('espais', '📍', 'Espais') +
@@ -1476,14 +1476,14 @@ async function rdOrfe(id) {
 // ---------- Metges i escola (privat de cada persona) ----------
 // No passa pel full compartit: cada persona té el seu script (apps-script/Privat.gs) al seu
 // compte de Google. L'adreça i la clau es guarden només en aquest aparell, i la llista de
-// documents només en memòria mentre la secció està oberta. Les fotos noves van directes al Drive.
+// documents només en memòria mentre la secció està oberta (sense empremta: Víc 26/12). Les fotos noves van directes al Drive.
 // Res d'això no va mai a `items`.
-const PV_NOU = () => ({ url: '', key: '', cred: '', grups: null, tab: 0, qui: null, q: '', obert: {}, msg: '', treballant: false, nou: null });
+const PV_NOU = () => ({ url: '', key: '', grups: null, tab: 0, qui: null, q: '', obert: {}, msg: '', treballant: false, nou: null });
 let pv = PV_NOU(), pvAmagat = 0;
-function pvTanca() { if (pv.grups || pv.treballant) { pvNet(pv.nou); pv = PV_NOU(); } }
+function pvTanca() { if (pv.grups || pv.treballant || pv.msg) { pvNet(pv.nou); pv = PV_NOU(); } }
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) pvAmagat = Date.now();
-  else if (pv.grups && Date.now() - pvAmagat > (pv.nou ? 20 : 5) * 60000) { pvTanca(); render(); }
+  else if (pv.grups && !pv.nou && !pv.treballant && Date.now() - pvAmagat > 5 * 60000) { pvTanca(); render(); } // torna a llegir la llista
 });
 async function pvBaixa(url, key) {
   let j;
@@ -1497,27 +1497,21 @@ async function pvBaixa(url, key) {
 async function pvFes(f) {
   const meu = pv; if (meu.treballant) return;
   meu.treballant = true; meu.msg = ''; render();
-  try { await f(meu); } catch (e) { meu.msg = e && e.name === 'NotAllowedError' ? 'No s\'ha pogut comprovar l\'empremta.' : (e.message || 'Error'); }
+  try { await f(meu); } catch (e) { meu.msg = e.message || 'Error'; }
   meu.treballant = false; if (pv === meu) render();
 }
 function pvActiva() {
-  if (!window.PublicKeyCredential) { alert('Aquest mòbil no permet l\'empremta des de l\'app.'); return; }
   const url = pv.url.trim(), key = pv.key.trim();
   if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url) || !key) { alert('Falta l\'adreça (acaba en /exec) o la clau.'); return; }
   return pvFes(async meu => {
-    if (!meu.cred) {
-      const c = await navigator.credentials.create({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), rp: { name: 'DomesTIC' }, user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'metges-escola', displayName: senseMetges() ? 'El meu Drive' : 'Metges i escola' }, pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }], authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged' }, timeout: 60000 } });
-      meu.cred = b64(c.rawId);
-    }
     const g = await pvBaixa(url, key);
-    LS.set('privat', { url, key, cred: meu.cred, fulls: g.fulls });
+    LS.set('privat', { url, key, fulls: g.fulls });
     meu.grups = g;
   });
 }
 function pvObri() {
   const c = LS.get('privat', null); if (!c) return;
   return pvFes(async meu => {
-    await navigator.credentials.get({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), allowCredentials: [{ type: 'public-key', id: unb64(c.cred) }], userVerification: 'required', timeout: 60000 } });
     meu.grups = await pvBaixa(c.url, c.key);
     LS.set('privat', Object.assign({}, c, { fulls: meu.grups.fulls }));
   });
@@ -1803,11 +1797,15 @@ function privat() {
       '<div id="pv_l">' + pvDocs() + '</div><button class="btn del wide" onclick="pvLleva()">Llevar la secció d\'aquest aparell</button>';
   }
   const dis = pv.treballant ? ' disabled' : '';
-  if (LS.get('privat', null)) return t + '<div class="lock"><span>🔒</span><p class="mut">Només s\'obri amb la teua empremta.</p>' + msg + '<button class="btn wide" onclick="pvObri()"' + dis + '>' + (pv.treballant ? 'Obrint…' : 'Obrir') + '</button></div>';
-  return t + '<div class="lock" style="padding:24px 0 8px"><span>🔒</span><p><b>' + (drive ? 'Encara no està activat en este mòbil' : 'Encara no està activada en aquest aparell') + '</b></p><p class="mut">' + (drive ? 'Servix per a llegir tiquets i per a les teues despeses personals. L\'adreça i la clau es queden només en este mòbil: ningú més veu el que hi guardes des de l\'app.' : 'Cada persona connecta el seu Drive. L\'adreça i la clau es queden només en aquest mòbil: ningú més veu els teus documents des de l\'app.') + '</p></div>' +
+  if (LS.get('privat', null)) {
+    if (pv.msg) return t + '<div class="lock">' + msg + '<button class="btn wide" onclick="pvObri()">Tornar-ho a provar</button></div>';
+    if (!pv.treballant) setTimeout(() => { if (location.hash.slice(1) === 'privat' && !pv.grups) pvObri(); });
+    return t + '<div class="empty">Obrint…</div>';
+  }
+  return t + '<div class="lock" style="padding:24px 0 8px"><p><b>' + (drive ? 'Encara no està activat en este mòbil' : 'Encara no està activada en aquest aparell') + '</b></p><p class="mut">' + (drive ? 'Servix per a llegir tiquets i per a les teues despeses personals. L\'adreça i la clau es queden només en este mòbil: ningú més veu el que hi guardes des de l\'app.' : 'Cada persona connecta el seu Drive. L\'adreça i la clau es queden només en aquest mòbil: ningú més veu els teus documents des de l\'app.') + '</p></div>' +
     '<label>Adreça del teu script privat</label><input id="pv_u" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec" value="' + esc(pv.url) + '" oninput="pv.url=this.value">' +
     '<label>Clau privada</label><input id="pv_k" autocomplete="off" value="' + esc(pv.key) + '" oninput="pv.key=this.value">' + msg +
-    '<button class="btn wide" onclick="pvActiva()"' + dis + '>' + (pv.treballant ? 'Activant…' : 'Activar amb la meua empremta') + '</button>';
+    '<button class="btn wide" onclick="pvActiva()"' + dis + '>' + (pv.treballant ? 'Activant…' : 'Activar') + '</button>';
 }
 
 // ---------- CB (privat de Víc) ----------
@@ -1965,7 +1963,7 @@ function cbAnalisi(d) {
 
 // ---------- Fulls privats (només en l'aparell de qui els té al seu script) ----------
 // El script privat (apps-script/Privat.gs, variable FULLS) diu quins fulls hi ha; sense script o sense
-// FULLS no ix cap botó. Cada full es demana després de l'empremta i només viu en memòria (fp.d).
+// FULLS no ix cap botó. Cada full es demana en entrar, sense empremta (Víc 26/12), i només viu en memòria (fp.d).
 // d = { files: [[...]] }: la pestanya sencera, dates 'AAAA-MM-DD', buides ''. Només lectura.
 const FP_NOU = () => ({ clau: '', d: null, ui: {}, msg: '', treballant: false });
 const FP_VISTES = { mora: (d, sub) => moraVista(d, sub), cb: d => typeof cbVista === 'function' ? cbVista(d) : '<p class="empty">🚧 En construcció</p>' };
@@ -1977,26 +1975,25 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) fp.amagat = Date.now();
   else if (fp.d && Date.now() - fp.amagat > 5 * 60000) { fpTanca(); render(); }
 });
-function fpEntra(clau) { go('meu/' + clau); return fpObri(clau); }
 async function fpObri(clau) {
   const c = LS.get('privat', null); if (!c || (fp.clau === clau && fp.treballant)) return;
   const meu = fp = Object.assign(FP_NOU(), { clau, treballant: true }); render();
   try {
-    await navigator.credentials.get({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), allowCredentials: [{ type: 'public-key', id: unb64(c.cred) }], userVerification: 'required', timeout: 60000 } });
     let j;
     try { j = await (await fetch(c.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key: c.key, accio: 'full', clau }) })).json(); }
     catch (e) { throw new Error(navigator.onLine ? 'No s\'ha pogut llegir el full.' : 'Sense connexió: aquesta secció necessita internet.'); }
     if (!j.ok || !Array.isArray(j.files)) throw new Error(j.error === 'clau' ? 'La clau no és correcta.' : 'No s\'ha pogut llegir el full. Revisa el script privat.');
     meu.d = { files: j.files };
-  } catch (e) { meu.msg = e && e.name === 'NotAllowedError' ? 'No s\'ha pogut comprovar l\'empremta.' : (e.message || 'Error'); }
+  } catch (e) { meu.msg = e.message || 'Error'; }
   meu.treballant = false; if (fp === meu) render();
 }
 function meuFull(clau, sub) {
   const f = fpLlista().find(x => x.clau === clau); if (!f) return home();
   const t = header(clau === 'mora' && MO_SUBS[sub] ? f.nom + ' · ' + MO_SUBS[sub][1] : f.nom, '');
   if (fp.clau === clau && fp.d) return t + FP_VISTES[clau](fp.d, sub);
-  const tr = fp.clau === clau && fp.treballant;
-  return t + '<div class="lock"><span>🔒</span><p class="mut">Només s\'obri amb la teua empremta.</p>' + (fp.msg ? '<p class="mut" style="color:var(--warn)">' + esc(fp.msg) + '</p>' : '') + '<button class="btn wide" onclick="fpObri(\'' + clau + '\')"' + (tr ? ' disabled' : '') + '>' + (tr ? 'Obrint…' : 'Obrir') + '</button></div>';
+  if (fp.clau === clau && fp.msg) return t + '<div class="lock"><p class="mut" style="color:var(--warn)">' + esc(fp.msg) + '</p><button class="btn wide" onclick="fpObri(\'' + clau + '\')">Tornar-ho a provar</button></div>';
+  if (!(fp.clau === clau && fp.treballant)) setTimeout(() => { if (location.hash.slice(1).split('/')[1] === clau && !fp.d) fpObri(clau); });
+  return t + '<div class="empty">Obrint…</div>';
 }
 
 // ---------- Mora (reserves; lectura del full privat) ----------
