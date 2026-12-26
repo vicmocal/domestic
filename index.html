@@ -46,8 +46,10 @@ header h1{font-size:20px;font-weight:600;margin:0;flex:1;white-space:nowrap;over
 .cnt{display:inline-block;min-width:22px;padding:1px 7px;border-radius:99px;background:var(--acc);color:#fff;font-size:13px;text-align:center}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:1px}
 .tile.verd .cnt{box-shadow:0 0 0 2px #fff}
-.ull{flex:none;padding:6px 2px 6px 8px;font-size:17px;line-height:1;opacity:.2;filter:grayscale(1);cursor:pointer}
-.ull.on{opacity:1;filter:none}
+.tabs.wrap{flex-wrap:wrap;overflow:visible}
+.amb{flex:none;display:flex;gap:3px;padding-left:6px}
+.ini{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 4px;border-radius:10px;font-size:11px;font-style:normal;font-weight:700}
+.ini.de{border-radius:4px}
 .drag{flex:none;padding:6px 4px 6px 10px;color:#c7c7cc;font-size:20px;line-height:1;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
 .row.dragging{background:#f2f2f7;border-radius:10px;box-shadow:0 2px 10px rgba(0,0,0,.12);position:relative;z-index:2}
 .chk{width:24px;height:24px;border-radius:50%;border:2px solid #c7c7cc;flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font-size:14px}
@@ -78,7 +80,7 @@ label{display:block;font-size:13px;color:var(--mut);margin:14px 0 6px}
 .lock{text-align:center;padding:60px 0}
 .joke{background:var(--soft);border-radius:18px;padding:22px 18px;margin:8px 0 12px;font-size:19px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;min-height:90px}
 .joke .mut{font-size:15px}
-.duo{display:flex;gap:10px}.duo .btn{flex:1}
+.duo{display:flex;gap:10px;flex-wrap:wrap}.duo .btn{flex:1 1 40%}
 .lock span{font-size:56px;display:block;margin-bottom:10px}
 .mut{color:var(--mut);font-size:14px}
 .row.pvf{color:var(--fg);text-decoration:none}
@@ -531,6 +533,7 @@ function newMenu() { const v = $('#nou').value.trim().replace(/^men[uú]\s+/i, '
 
 function simple(l, title, back) {
   const c = SIMPLE[l] || { t: title, check: true };
+  ui.llistaVista = l;
   let list = all(l).filter(veig);
   const done = list.filter(i => i.estat === 1).length;
   if (c.check && !c.ara && !c.dalt && !ui.showDone) list = list.filter(i => i.estat !== 1);
@@ -558,8 +561,12 @@ function simple(l, title, back) {
   } else {
     h += list.map(i => rowSimple(i, c)).join('');
   }
+  if (c.ull && esMeua(l)) {
+    let alt = compartidesAmbMi(l); if (q) alt = alt.filter(i => (i.text + ' ' + i.notes).toLowerCase().includes(q));
+    if (alt.length) h += '<h2>Compartides amb tu</h2>' + alt.map(i => rowSimple(i, c)).join('');
+  }
   if (!list.length && !avis && !(c.dia && q)) h += '<div class="empty">' + (q ? 'Res amb «' + esc(ui.q) + '». Prem + per afegir-ho.' : 'Res per ací.') + '</div>';
-  if (c.ara && list.length) h += '<p class="mut">✓ es pot fer ara · ○ recordatori' + (c.ull ? ' · 👁 la veu la resta' : '') + '. ' + (l.startsWith('converses') ? 'Quan l\'hages tinguda, obri-la i esborra-la.' : 'Quan l\'acabes, obri-la i esborra-la.') + '</p>';
+  if (c.ara && list.length) h += '<p class="mut">✓ es pot fer ara · ○ recordatori' + (c.ull ? ' · les inicials diuen amb qui la compartixes' : '') + '. ' + (l.startsWith('converses') ? 'Quan l\'hages tinguda, obri-la i esborra-la.' : 'Quan l\'acabes, obri-la i esborra-la.') + '</p>';
   if (c.persones && ui.grup && !q) h += '<button class="btn sec wide" onclick="llevarPersona(\'' + l + '\')">Llevar «' + esc(ui.grup) + '»</button>';
   if (c.dalt && list.length) h += '<p class="mut">✓ important, va dalt · ○ idea per a més endavant.</p>';
   if (c.check && !c.ara && !c.dalt && done) h += '<button class="btn sec wide" onclick="ui.showDone=!ui.showDone;render()">' + (ui.showDone ? 'Amagar' : 'Mostrar') + ' els fets (' + done + ')</button>';
@@ -594,13 +601,13 @@ function rowSimple(i, c) {
   if (i.dades && i.dades.qui) sub.push(i.dades.qui);
   if (i.dades && i.dades.data) sub.push(new Date(i.dades.data + 'T12:00').toLocaleDateString('ca', { day: 'numeric', month: 'short' }));
   if (i.notes) sub.push(i.notes.replace(/\s+/g, ' ').slice(0, 70));
-  const drag = c.ordre && !ui.q.trim() && (i.estat !== 1 || c.ara);
+  const drag = c.ordre && !ui.q.trim() && (i.estat !== 1 || c.ara) && (!c.ull || i.llista === ui.llistaVista);
   return '<div class="row ' + (i.estat === 1 && c.check ? (c.dalt ? 'on imp' : c.ara ? 'on' : 'on done') : '') + '" data-id="' + i.id + '" onclick="go(\'edit/' + i.id + '\')">' +
     (c.check ? '<div class="chk" onclick="event.stopPropagation();toggleDone(\'' + i.id + '\')">' + (i.estat === 1 ? '✓' : '') + '</div>' : '') +
     '<div class="t"><div>' + esc(i.text) + '</div>' + (sub.length ? '<div class="sub">' + esc(sub.join(' · ')) + '</div>' : '') +
     (c.ull && i.dades && i.dades.passat ? '<div class="sub passat">↪️ Passat per ' + esc(dpNom(i.dades.passat)) + '</div>' : '') + '</div>' +
     (c.maps ? '<a class="map" href="' + esc(mapsUrl(i)) + '" target="_blank" rel="noopener" onclick="event.stopPropagation()" aria-label="Obrir a Google Maps">📍</a>' : '') +
-    (c.ull && esMeua(i.llista) ? '<div class="ull' + (i.dades && i.dades.vis ? ' on' : '') + '" onclick="event.stopPropagation();toggleVis(\'' + i.id + '\')" aria-label="' + (i.dades && i.dades.vis ? 'Visible per a la resta' : 'Només per a tu') + '">👁</div>' : '') +
+    (c.ull ? '<div class="amb">' + (i.llista !== ui.llistaVista ? '<i class="ini de" style="background:' + colorDe(ownerOf(i.llista)) + ';color:' + txtDe(colorDe(ownerOf(i.llista))) + '" title="De ' + esc(ownerOf(i.llista)) + '">' + esc(iniDe(ownerOf(i.llista))) + '</i>' : '') + xipsAmb(i) + '</div>' : '') +
     (drag ? '<div class="drag" onclick="event.stopPropagation()" onpointerdown="dragStart(event)" aria-label="Arrossega per canviar la prioritat">⠿</div>' : '') + '</div>';
 }
 // ---------- Reordenar arrossegant (prioritat de les tasques) ----------
@@ -701,7 +708,7 @@ function addSimple(l) {
   if (SIMPLE[l] && SIMPLE[l].dia) { const ms = menjarsQue(v), ex = ms.find(r => normT(nomPlat(r.text)) === normT(v)); if (ex) addMenu(l, ex.id); else if (!ms.length) addMenu(l); return; }
   const extra = {};
   if (SIMPLE[l] && SIMPLE[l].grup && ui.grup) extra.seccio = ui.grup;
-  if (SIMPLE[l] && SIMPLE[l].ull && !esMeua(l)) extra.dades = Object.assign({}, extra.dades, { vis: true });
+  if (SIMPLE[l] && SIMPLE[l].ull && !esMeua(l) && joK()) extra.dades = Object.assign({}, extra.dades, { amb: [joK()] });
   // Activitats feretes, Tasques i Converses: les noves naixen dalt del tot i marcades.
   if (SIMPLE[l] && (SIMPLE[l].dalt || SIMPLE[l].ara)) { extra.estat = 1; extra.pos = posDalt(l); }
   if (REGALS_LL.includes(l) && !ui.grup) { const p = prompt('Per a qui és?'); if (!p) return; extra.seccio = p.trim(); if (items['persones-' + l] && !personesDe(l).includes(extra.seccio)) desaPersones(l, personesDe(l).concat(extra.seccio)); }
@@ -738,7 +745,12 @@ const unb64 = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/'))
 // Cada persona té la seua llista i la seua empremta. La clau de l'empremta es guarda
 // a les dades compartides (llista _empremta), així només l'aparell on es va activar la pot obrir.
 // Per a afegir una persona: una línia ací (k + les seues llistes) i, si vols, un color a COLORS_PERSONA.
-const PERSONES = { 'Víc': { k: 'vic', regals: 'regals', tasques: 'tasques', converses: 'converses' }, 'Vero': { k: 'vero', regals: 'regals-vero', tasques: 'tasques-vero', converses: 'converses-vero' } };
+const PERSONES = { 'Víc': { k: 'vic', regals: 'regals', tasques: 'tasques', converses: 'converses' }, 'Vero': { k: 'vero', regals: 'regals-vero', tasques: 'tasques-vero', converses: 'converses-vero' },
+  'Virtudes': { k: 'virtudes', tasques: 'tasques-virtudes', converses: 'converses-virtudes' }, 'Arann': { k: 'arann', tasques: 'tasques-arann', converses: 'converses-arann' },
+  'Manel': { k: 'manel', tasques: 'tasques-manel', converses: 'converses-manel' }, 'Gala': { k: 'gala', tasques: 'tasques-gala', converses: 'converses-gala' } };
+// Inicials de cada persona (Víc, Vero i Virtudes comencen per V).
+const INICIALS = { 'Víc': 'Ví', 'Vero': 'Ve', 'Virtudes': 'Vir', 'Arann': 'A', 'Manel': 'M', 'Gala': 'G' };
+const iniDe = n => INICIALS[n] || n.charAt(0);
 const PRIVADES = { regals: 'Regals', tasques: 'Tasques', converses: 'Converses' };
 const REGALS_LL = Object.values(PERSONES).map(x => x.regals).filter(Boolean);
 const ownerOf = ll => Object.keys(PERSONES).find(n => Object.keys(PRIVADES).some(sec => PERSONES[n][sec] === ll));
@@ -788,7 +800,7 @@ function llistesDe(sec) { return all('llistes').filter(x => x.dades && x.dades.g
 function llistesCfg() {
   for (const sec of OBERTES) {
     for (const x of llistesDe(sec)) SIMPLE[x.dades.lid] = { t: PRIVADES[sec], check: true, ordre: true, ara: true };
-    // Llistes de cada persona: amb l'ullet (dades.vis) per a deixar-les veure a la resta.
+    // Llistes de cada persona: cadascuna es pot compartir amb persones concretes (dades.amb).
     for (const n of Object.keys(PERSONES)) if (PERSONES[n][sec]) SIMPLE[PERSONES[n][sec]] = { t: PRIVADES[sec], check: true, data: sec === 'tasques', ordre: true, ara: true, ull: true };
   }
 }
@@ -797,16 +809,33 @@ function llistesCfg() {
 const amoK = l => { const n = ownerOf(l); return n ? PERSONES[n].k : ''; };
 const joK = () => Object.values(PERSONES).some(x => x.k === LS.get('jo', '')) ? LS.get('jo', '') : '';
 const esMeua = l => !!amoK(l) && amoK(l) === joK();
-const veig = i => !(SIMPLE[i.llista] || {}).ull || esMeua(i.llista) || !!(i.dades && i.dades.vis);
-function toggleVis(id) { const i = items[id]; i.dades = Object.assign({}, i.dades, { vis: !(i.dades && i.dades.vis) }); save(i); }
+// Amb qui es compartix (dades.amb = llista de k). L'antic ullet encés (dades.vis) valia per a Víc i Vero.
+const ambDe = i => (i.dades && Array.isArray(i.dades.amb)) ? i.dades.amb : (i.dades && i.dades.vis ? ['vic', 'vero'] : []);
+const veig = i => !(SIMPLE[i.llista] || {}).ull || esMeua(i.llista) || ambDe(i).includes(joK());
+function toggleAmb(id, k) {
+  const i = items[id], a = ambDe(i).filter(x => x !== amoK(i.llista));
+  i.dades = Object.assign({}, i.dades, { amb: a.includes(k) ? a.filter(x => x !== k) : a.concat(k) }); delete i.dades.vis;
+  save(i);
+}
+// Inicials de color de les persones amb qui es compartix (sense comptar l'amo de la llista).
+function xipsAmb(i) {
+  const ns = Object.keys(PERSONES).filter(n => PERSONES[n].k !== amoK(i.llista) && ambDe(i).includes(PERSONES[n].k));
+  return ns.map(n => '<i class="ini" style="background:' + colorDe(n) + ';color:' + txtDe(colorDe(n)) + '" title="' + esc(n) + '">' + esc(iniDe(n)) + '</i>').join('');
+}
+// Les dels altres que algú ha compartit amb mi (per a vore-les també a la meua llista).
+function compartidesAmbMi(l) {
+  const sec = secOf(l), jo = joK(); if (!sec || !jo) return [];
+  return Object.keys(PERSONES).filter(n => PERSONES[n][sec] && PERSONES[n].k !== jo).flatMap(n => all(PERSONES[n][sec]).filter(i => ambDe(i).includes(jo)));
+}
 function novaLlista(sec) {
   const v = (prompt('Nom de la llista nova') || '').trim(); if (!v) return;
   const x = create('llistes', v, { dades: { lid: 'l' + uid(), grup: sec } });
   LS.set('tab-' + sec, x.dades.lid); llistesCfg(); render();
 }
 // Cada llista de Tasques/Converses té un color: Víc, Vero i després les afegides, per ordre.
-const COLORS_PERSONA = { 'Víc': '#f5c518', 'Vero': '#d0459a' };
-const COLORS_LLISTA = ['#7b52c4', '#1f9e8f', '#e0761e', '#2f6fdf', '#c0392b', '#6d8b2f'];
+const COLORS_PERSONA = { 'Víc': '#f5c518', 'Vero': '#d0459a', 'Virtudes': '#e0761e', 'Arann': '#2f6fdf', 'Manel': '#6d8b2f', 'Gala': '#7b52c4' };
+const COLORS_LLISTA = ['#1f9e8f', '#c0392b', '#8a6d3b', '#5d6d7e', '#b03a6f', '#16a085'];
+const colorDe = n => COLORS_PERSONA[n] || '#8a8a8e';
 const GROC = '#f5c518', txtDe = c => c === GROC ? '#1c1c1e' : '#fff'; // sobre groc, text fosc
 function llistesColor(sec) {
   return Object.keys(PERSONES).filter(n => PERSONES[n][sec]).map((n, k) => ({ lid: PERSONES[n][sec], nom: n, color: COLORS_PERSONA[n] || COLORS_LLISTA[(COLORS_LLISTA.length - 1 - k) % COLORS_LLISTA.length] }))
@@ -821,7 +850,7 @@ function triaPersona(n) { LS.set('qui', n); render(); }
 function privada(sec) {
   const t = PRIVADES[sec];
   if (OBERTES.includes(sec)) {
-    if (!joK()) return header(t, '') + '<div class="lock"><p><b>De qui és este mòbil?</b></p><p class="mut">Cadascú veu les seues i, de la resta, només les que tenen l\'ullet 👁 encés.</p><div class="duo">' +
+    if (!joK()) return header(t, '') + '<div class="lock"><p><b>De qui és este mòbil?</b></p><p class="mut">Cadascú veu les seues i les que li compartixen.</p><div class="duo">' +
       Object.keys(PERSONES).filter(x => PERSONES[x][sec]).map(x => '<button class="btn" onclick="LS.set(\'jo\',\'' + PERSONES[x].k + '\');triaPersona(\'' + x + '\')">' + x + '</button>').join('') + '</div></div>';
     const n = PERSONES[LS.get('qui', '')] ? LS.get('qui', '') : '';
     if (!n) return header(t, '') + '<div class="lock"><p><b>Qui eres?</b></p><div class="duo">' + Object.keys(PERSONES).filter(x => PERSONES[x][sec]).map(x => '<button class="btn" onclick="triaPersona(\'' + x + '\')">' + x + '</button>').join('') + '</div></div>';
@@ -2394,8 +2423,13 @@ function edit(id) {
   h += '<button class="btn wide" onclick="saveEdit(\'' + id + '\')">Guardar</button><button class="btn del wide" onclick="delItem(\'' + id + '\')">Esborrar</button>';
   const alt = altreTauler(i);
   if (alt) h += '<button class="btn sec wide" onclick="moureA(\'' + id + '\')">Moure a ' + PRIVADES[alt.sec] + '</button>';
+  if (c.ull && esMeua(i.llista)) h += '<label>Compartir amb</label><div class="tabs wrap">' + Object.keys(PERSONES).filter(n => PERSONES[n].k !== amoK(i.llista)).map(n => {
+    const on = ambDe(i).includes(PERSONES[n].k);
+    return '<button onclick="saveEdit(\'' + id + '\',true);toggleAmb(\'' + id + '\',\'' + PERSONES[n].k + '\')"' + (on ? ' style="background:' + colorDe(n) + ';color:' + txtDe(colorDe(n)) + '"' : '') + '>' + (on ? '✓ ' : '<i class="dot" style="background:' + colorDe(n) + '"></i>') + esc(n) + '</button>';
+  }).join('') + '</div><p class="mut" style="margin-top:0">' + (ambDe(i).length ? 'La veus tu i les persones triades.' : 'Ara només la veus tu.') + '</p>';
+  else if (c.ull && i.dades && ownerOf(i.llista)) h += '<p class="mut">De ' + esc(ownerOf(i.llista)) + (xipsAmb(i) ? ', compartida amb: ' + Object.keys(PERSONES).filter(n => ambDe(i).includes(PERSONES[n].k)).map(esc).join(', ') : '') + '.</p>';
   const ds = destins(i);
-  if (ds.length) h += '<label>Passar a</label><div class="tabs">' + ds.map(x => '<button onclick="passarA(\'' + id + '\',\'' + x.lid + '\')"><i class="dot" style="background:' + x.color + '"></i>' + esc(x.nom) + '</button>').join('') + '</div>';
+  if (ds.length) h += '<label>Passar a</label><div class="tabs wrap">' + ds.map(x => '<button onclick="passarA(\'' + id + '\',\'' + x.lid + '\')"><i class="dot" style="background:' + x.color + '"></i>' + esc(x.nom) + '</button>').join('') + '</div>';
   return h;
 }
 function saveEdit(id, stay) {
@@ -2434,7 +2468,8 @@ function passarA(id, ll) {
   const i = items[id]; if (!destins(i).some(x => x.lid === ll)) return;
   i.llista = ll; i.pos = all(ll).reduce((m, x) => Math.max(m, x.pos || 0), 0) + 10;
   i.dades = Object.assign({}, i.dades);
-  if (joK() && amoK(ll) !== joK()) i.dades.passat = joK(); else delete i.dades.passat;
+  if (joK() && amoK(ll) !== joK()) { i.dades.passat = joK(); if (amoK(ll)) i.dades.amb = [...new Set(ambDe(i).filter(k => k !== amoK(ll)).concat(joK()))]; delete i.dades.vis; }
+  else delete i.dades.passat;
   save(i); history.back();
 }
 function delItem(id) {
