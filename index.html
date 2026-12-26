@@ -1524,7 +1524,7 @@ function pvObri() {
 }
 function pvLleva() {
   if (!confirm(senseMetges() ? 'Desconnectar el teu Drive d\'este mòbil? El que hi ha al Drive no es toca. Per a tornar a activar-lo necessitaràs l\'adreça i la clau.' : 'Llevar aquesta secció d\'aquest aparell? Els documents del Drive no es toquen.')) return;
-  ['dt_privat', 'dt_mora_avisos', 'dt_mora_cridats', 'dt_mora_missatge'].forEach(k => localStorage.removeItem(k)); pv = PV_NOU(); render();
+  ['dt_privat', 'dt_mora_avisos', 'dt_mora_cridats', 'dt_mora_enviats', 'dt_mora_missatge'].forEach(k => localStorage.removeItem(k)); pv = PV_NOU(); render();
 }
 const pvUrl = u => /^https:\/\/(drive|docs)\.google\.com\//.test(u || '') ? esc(u) : '';
 const pvIcona = t => /^image\//.test(t) ? '🖼️' : /pdf/.test(t) ? '📕' : /spreadsheet|sheet/.test(t) ? '📊' : '📄';
@@ -2015,22 +2015,22 @@ function moLlig(d) {
   });
 }
 // Avisos de les pròximes entrades: cridar si són 5 o més adults (l'apartament és xicotet) i missatge sense enviar (Missatge
-// que no és «Sí»). La crida es marca en l'app i es recorda només en aquest mòbil, pel número de reserva; també val escriure
-// «cridat» a Revisar. El missatge es marca al full. Per a l'inici es guarda només el nombre d'avisos, sense cap dada.
+// que no és «Sí»). Tots dos es marquen amb «Fet» i es recorda només en aquest mòbil, pel número de reserva; també val escriure
+// «cridat» a Revisar o «Sí» a Missatge. Per a l'inici es guarda només el nombre d'avisos, sense cap dada.
 const MO_ADULTS = 5;
 const moId = r => String(r.num || r.ent + '/' + r.eix);
 function moAvisos(rs, avui) {
-  const fets = LS.get('mora_cridats', {}), l = rs.filter(r => !r.cancel && r.ent >= avui).sort(moPerData);
+  const fets = LS.get('mora_cridats', {}), enviats = LS.get('mora_enviats', {}), l = rs.filter(r => !r.cancel && r.ent >= avui).sort(moPerData);
   const crida = l.filter(r => (Number(r.adults) || (r.adults === '' ? Number(r.pers) : 0)) >= MO_ADULTS && !fets[moId(r)] && !/cridat|cridada|trucat|trucada/.test(normT(String(r.rev))));
-  const missatge = l.filter(r => normT(String(r.missatge)) !== 'si');
+  const missatge = l.filter(r => normT(String(r.missatge)) !== 'si' && !enviats[moId(r)]);
   return { crida, missatge, n: crida.length + missatge.length };
 }
-function moCridat(id) {
+function moFet(llista, id) { // llista: 'mora_cridats' o 'mora_enviats'
   const rs = fp.d && moLlig(fp.d); if (!rs) return;
-  const avui = pvISO(new Date()), vius = new Set(rs.filter(r => r.eix >= avui).map(moId)), fets = LS.get('mora_cridats', {});
+  const avui = pvISO(new Date()), vius = new Set(rs.filter(r => r.eix >= avui).map(moId)), fets = LS.get(llista, {});
   Object.keys(fets).forEach(k => { if (!vius.has(k)) delete fets[k]; });
   if (fets[id]) delete fets[id]; else fets[id] = 1;
-  LS.set('mora_cridats', fets); render();
+  LS.set(llista, fets); render();
 }
 // El missatge tipus per als clients: s'apega una vegada i es guarda només en aquest aparell. Ni al codi (és públic) ni al full.
 const MO_COPIA = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
@@ -2047,21 +2047,19 @@ function moCopia(b) {
 }
 // WhatsApp vol el número amb el prefix del país; els de 9 xifres són d'ací.
 const moWa = tel => { const n = String(tel).replace(/[^\d+]/g, '').replace(/^(\+|00)/, ''); return n.length < 9 ? '' : 'https://wa.me/' + (n.length === 9 ? '34' + n : n) + (moMissatge() ? '?text=' + encodeURIComponent(moMissatge()) : ''); };
-function moMissatgeHtml(l, bt, fila, enllac) {
+function moMissatgeHtml(l, bt, fila) {
   const ed = fp.ui.missatge;
   return '<div style="display:flex;align-items:center;gap:8px"><b style="flex:1">✉️ Missatge sense enviar</b>' + (typeof ed === 'string' ? '' : '<button ' + bt + ' onclick="moCopia(this)" aria-label="Copiar el missatge" title="Copiar el missatge">' + MO_COPIA + '</button>' + (moMissatge() ? '<button ' + bt + ' onclick="moEdita(true)" aria-label="Canviar el missatge" title="Canviar el missatge">✏️</button>' : '')) + '</div>' +
     (typeof ed === 'string' ? '<p class="mut" style="margin:6px 0">Apega ací el missatge que envies. Es guarda només en aquest aparell.</p><textarea rows="8" style="width:100%" oninput="fp.ui.missatge=this.value">' + esc(ed) + '</textarea><div style="display:flex;gap:8px;margin:8px 0"><button ' + bt + ' onclick="moGuarda()">Guardar</button><button ' + bt + ' onclick="moEdita(false)">Cancel·lar</button></div>' : '') +
-    l.map(r => { const wa = moWa(r.tel); return fila(r, wa ? String(r.tel) : 'falta el telèfon', (wa ? '<a ' + bt + ' href="' + esc(wa) + '" target="_blank" rel="noopener">WhatsApp</a>' : '') + enllac(r)); }).join('') +
-    '<p class="mut" style="margin:6px 0 0">Quan l\'envies, posa «Sí» a l\'Excel i se\'n va d\'ací.</p>';
+    l.map(r => { const wa = moWa(r.tel); return fila(r, wa ? String(r.tel) : 'falta el telèfon', (wa ? '<a ' + bt + ' href="' + esc(wa) + '" target="_blank" rel="noopener">WhatsApp</a>' : '') + '<button ' + bt + ' data-k="' + esc(moId(r)) + '" onclick="moFet(\'mora_enviats\',this.dataset.k)">Fet</button>'); }).join('');
 }
-function moAvisosHtml(a, d) {
+function moAvisosHtml(a) {
   if (!a.n) return '';
-  const dia = x => new Date(x + 'T12:00').toLocaleDateString('ca-ES', { day: 'numeric', month: 'short' }), url = fpUrl(MO_PESTANYA), bt = 'class="btn sec" style="background:var(--bg);padding:8px 12px;font-size:14px;text-decoration:none;white-space:nowrap"';
-  const col = String.fromCharCode(65 + d.files[0].findIndex(x => normT(String(x)).startsWith('missatge')));
+  const dia = x => new Date(x + 'T12:00').toLocaleDateString('ca-ES', { day: 'numeric', month: 'short' }), bt = 'class="btn sec" style="background:var(--bg);padding:8px 12px;font-size:14px;text-decoration:none;white-space:nowrap"';
   const fila = (r, sub, botons) => '<div class="row" style="cursor:default"><div class="t"><div>' + esc(r.nom) + '</div><div class="sub">' + dia(r.ent) + ' · ' + esc(sub) + '</div></div>' + botons + '</div>';
   return '<div class="pvp" style="margin-bottom:14px">' +
-    (a.crida.length ? '<b>📞 Cridar: l\'apartament és xicotet</b>' + a.crida.map(r => { const tel = String(r.tel).replace(/[^\d+]/g, ''); return fila(r, (r.adults || r.pers) + (r.adults ? ' adults' : ' persones') + (tel.length > 8 ? '' : ' · falta el telèfon'), (tel.length > 8 ? '<a ' + bt + ' href="tel:' + tel + '">Cridar</a>' : '') + '<button ' + bt + ' data-k="' + esc(moId(r)) + '" onclick="moCridat(this.dataset.k)">Fet</button>'); }).join('') : '') +
-    (a.missatge.length ? '<div' + (a.crida.length ? ' style="margin-top:12px"' : '') + '>' + moMissatgeHtml(a.missatge, bt, fila, r => url ? '<a ' + bt + ' href="' + esc(url + '&range=' + col + (r.i + 2)) + '" target="_blank" rel="noopener">Excel</a>' : '') + '</div>' : '') + '</div>';
+    (a.crida.length ? '<b>📞 Cridar: l\'apartament és xicotet</b>' + a.crida.map(r => { const tel = String(r.tel).replace(/[^\d+]/g, ''); return fila(r, (r.adults || r.pers) + (r.adults ? ' adults' : ' persones') + (tel.length > 8 ? '' : ' · falta el telèfon'), (tel.length > 8 ? '<a ' + bt + ' href="tel:' + tel + '">Cridar</a>' : '') + '<button ' + bt + ' data-k="' + esc(moId(r)) + '" onclick="moFet(\'mora_cridats\',this.dataset.k)">Fet</button>'); }).join('') : '') +
+    (a.missatge.length ? '<div' + (a.crida.length ? ' style="margin-top:12px"' : '') + '>' + moMissatgeHtml(a.missatge, bt, fila) + '</div>' : '') + '</div>';
 }
 function moFila(r, caps, valor) {
   const ob = (fp.ui.obert || {})[r.i], dia = x => /^\d{4}-/.test(x) ? new Date(x + 'T12:00').toLocaleDateString('ca-ES', { day: 'numeric', month: 'short' }) : '?';
@@ -2080,11 +2078,11 @@ function moraVista(d, sub) {
   if (!rs) return '<p class="empty">No trobe les columnes del full. Potser han canviat de nom.</p>';
   const avui = pvISO(new Date()), caps = d.files[0], prox = rs.filter(r => !r.cancel && r.eix >= avui).sort(moPerData);
   const av = moAvisos(rs, avui); LS.set('mora_avisos', av.n);
-  if (sub === 'entrades') return moAvisosHtml(av, d) + prox.map(r => moFila(r, caps)).join('') || '<p class="empty">No n\'hi ha cap.</p>';
+  if (sub === 'entrades') return moAvisosHtml(av) + prox.map(r => moFila(r, caps)).join('') || '<p class="empty">No n\'hi ha cap.</p>';
   if (sub === 'neteges') return moNeteges(moDeute(d, rs, avui), caps);
   if (sub === 'resum') return moResum(rs, caps, avui);
   const t = moDeute(d, rs, avui), n = t.neteges.length + t.altres.length, peu = { full: '', entrades: prox.length ? prox.length + (prox.length === 1 ? ' reserva' : ' reserves') : 'Cap', neteges: n ? moEur(t.total) : 'Res pendent', resum: '' };
-  return moAvisosHtml(av, d) + '<div class="grid">' + Object.keys(MO_SUBS).map(k => '<button class="tile" onclick="go(\'meu/mora/' + k + '\')"><span>' + MO_SUBS[k][0] + '</span><div>' + MO_SUBS[k][1] + (peu[k] ? '<br><small>' + peu[k] + '</small>' : '') + '</div></button>').join('') + '</div>';
+  return moAvisosHtml(av) + '<div class="grid">' + Object.keys(MO_SUBS).map(k => '<button class="tile" onclick="go(\'meu/mora/' + k + '\')"><span>' + MO_SUBS[k][0] + '</span><div>' + MO_SUBS[k][1] + (peu[k] ? '<br><small>' + peu[k] + '</small>' : '') + '</div></button>').join('') + '</div>';
 }
 // El que es deu de les neteges: les estades ja acabades amb un «NO», al preu de l'última neteja pagada, i el requadre
 // «Altres pagaments pendents» del full, si hi és (davall del títol: concepte, import i data; sense import = per confirmar).
