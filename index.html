@@ -281,10 +281,11 @@ async function convida(k) {
   };
   try {
     if (!c) throw new Error('Este mòbil no té connectat el script privat (el de «Metges i escola»).');
-    const [a, b] = await Promise.all([demana(cfg.url, cfg.key), demana(c.url, c.key)]);
+    const tot = !!CONVIDATS[k]; // a Vero, que ja té l'app sencera, només se li passa Mora
+    const [a, b] = await Promise.all([tot ? demana(cfg.url, cfg.key) : 'x', demana(c.url, c.key)]);
     const falta = [!a && 'el principal (el del full de dades)', !b && 'el privat (el de «Metges i escola»)'].filter(Boolean);
     if (falta.length) throw new Error('Encara falta posar el codi nou i publicar una Versió nova en: ' + falta.join(' i ') + '.');
-    f.link = location.origin + location.pathname + '#connecta?' + new URLSearchParams({ u: cfg.url, k: a, qui: k, pu: c.url, pk: b });
+    f.link = location.origin + location.pathname + (tot ? '#connecta?' + new URLSearchParams({ u: cfg.url, k: a, qui: k, pu: c.url, pk: b }) : '#mora?' + new URLSearchParams({ u: c.url, k: b }));
     f.msg = 'Envia-li este enllaç i obri\'l en el seu mòbil, no en el teu. Només és per a ' + dpNom(k) + ': no l\'envies a ningú més.';
   } catch (e) { f.msg = e instanceof TypeError ? 'No s\'ha pogut connectar. Torna-ho a provar.' : e.message; }
   render();
@@ -294,9 +295,9 @@ function convidaEnvia() {
   if (navigator.share) navigator.share({ text: l }).catch(e => { if (e.name !== 'AbortError') copia(); }); else copia();
 }
 function convidaHtml(k) {
-  const f = ui.convit;
-  return '<h2>El mòbil de ' + dpNom(k) + '</h2>' + (f ? '<p class="mut">' + esc(f.msg) + '</p>' : '') +
-    (f && f.link ? '<button class="btn wide" onclick="convidaEnvia()">Enviar l\'enllaç</button>' : '<button class="btn sec wide" onclick="convida(\'' + k + '\')">Fer l\'enllaç per a connectar-lo</button>');
+  const f = ui.convit && ui.convit.k === k ? ui.convit : null, tot = !!CONVIDATS[k];
+  return '<h2>' + (tot ? 'El mòbil de ' + dpNom(k) : 'Mora per a ' + dpNom(k)) + '</h2>' + (f ? '<p class="mut">' + esc(f.msg) + '</p>' : '') +
+    (f && f.link ? '<button class="btn wide" onclick="convidaEnvia()">Enviar l\'enllaç</button>' : '<button class="btn sec wide" onclick="convida(\'' + k + '\')">' + (tot ? 'Fer l\'enllaç per a connectar-lo' : 'Fer l\'enllaç de Mora') + '</button>');
 }
 
 function home() {
@@ -1996,14 +1997,17 @@ const FP_NOU = () => ({ clau: '', d: null, ui: {}, msg: '', treballant: false })
 const FP_VISTES = { mora: (d, sub) => moraVista(d, sub), cb: d => typeof cbVista === 'function' ? cbVista(d) : '<p class="empty">🚧 En construcció</p>' };
 let fp = FP_NOU();
 const fpNet = l => (Array.isArray(l) ? l : []).filter(f => f && FP_VISTES[f.clau]).map(f => ({ clau: f.clau, nom: String(f.nom || f.clau), ic: String(f.ic || '') }));
-const fpLlista = () => fpNet((LS.get('privat', null) || {}).fulls);
+// Vero té, a banda del seu script, una clau del de Víc que només obri Mora (LS convidada; vegeu connectaMora).
+const fpFonts = () => [LS.get('privat', null), joK() === 'vero' ? LS.get('convidada', null) : null].filter(Boolean);
+const fpFont = clau => fpFonts().find(c => fpNet(c.fulls).some(f => f.clau === clau)) || null;
+const fpLlista = () => fpFonts().flatMap(c => fpNet(c.fulls)).filter((f, i, l) => l.findIndex(x => x.clau === f.clau) === i);
 function fpTanca() { if (fp.clau) fp = FP_NOU(); }
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) fp.amagat = Date.now();
   else if (fp.d && Date.now() - fp.amagat > 5 * 60000) { fpTanca(); render(); }
 });
 async function fpObri(clau) {
-  const c = LS.get('privat', null); if (!c || (fp.clau === clau && fp.treballant)) return;
+  const c = fpFont(clau); if (!c || (fp.clau === clau && fp.treballant)) return;
   const meu = fp = Object.assign(FP_NOU(), { clau, treballant: true }); render();
   try {
     let j;
@@ -2151,7 +2155,7 @@ function moResum(rs, caps, avui) {
 }
 // La pestanya tal com està a l'Excel. El script només passa valors; els colors i les amplades són els seus.
 function moFulla(files) {
-  const ple = v => String(v == null ? '' : v).trim() !== '', nc = files.reduce((m, f) => f.reduce((a, v, j) => ple(v) ? Math.max(a, j + 1) : a, m), 0), url = fpUrl(MO_PESTANYA);
+  const ple = v => String(v == null ? '' : v).trim() !== '', nc = files.reduce((m, f) => f.reduce((a, v, j) => ple(v) ? Math.max(a, j + 1) : a, m), 0), url = joK() === 'vero' ? '' : fpUrl(MO_PESTANYA); // Vero no té permís per al llibre
   if (!nc) return '<div class="empty">El full està buit.</div>';
   const cap = files[0].map(x => normT(String(x))), rev = cap.findIndex(x => x.startsWith('revisar')), fi = rev < 0 ? nc : rev; // de Revisar cap a la dreta no hi ha ratlles
   const text = (v, j) => !ple(v) ? '' : typeof v === 'number' ? (j > fi && v < 1 ? (v * 100).toFixed(1).replace('.', ',') + '%' : (j === fi - 1 ? v.toFixed(2) : String(Math.round(v * 100) / 100)).replace('.', ',')) : /^\d{4}-\d\d-\d\d$/.test(v) ? v.split('-').map(Number).reverse().map((x, i) => i === 1 ? String(x).padStart(2, '0') : x).join('/') : String(v).replace(/\n[\s\S]*/, ' …'); // d'un text llarg, només la primera línia
@@ -2576,9 +2580,10 @@ function config() {
     '<button class="btn wide" onclick="saveCfg()">Guardar i sincronitzar</button>' +
     '<p class="mut" style="margin-top:20px">' + Object.values(items).filter(i => !i.esborrat).length + ' elements en aquest mòbil · ' + Object.keys(pending).length + ' canvis pendents d\'enviar.</p>' +
     '<button class="btn sec wide" onclick="resync()">Tornar a baixar-ho tot</button>' +
-    (joK() === 'vic' && cfg.url ? convidaHtml('virtudes') : '') +
+    (joK() === 'vic' && cfg.url ? convidaHtml('virtudes') + convidaHtml('vero') : '') +
     (cfg.url && !convidat() ? (joK() === 'vic' ? '<h2>Un altre mòbil teu o de Vero</h2>' : '') + '<button class="btn sec wide" onclick="copyLink()">Copiar l\'enllaç per connectar un altre aparell</button><p class="mut">Envia\'l només a qui ha de fer servir l\'app: porta la clau dins.</p>' : '') +
-    (senseMetges() ? '<button class="btn sec wide" onclick="go(\'privat\')">El meu Drive</button><p class="mut">Per a llegir tiquets i per a les despeses personals.</p>' : '');
+    (senseMetges() ? '<button class="btn sec wide" onclick="go(\'privat\')">El meu Drive</button><p class="mut">Per a llegir tiquets i per a les despeses personals.</p>' : '') +
+    (joK() === 'vero' ? '<h2>Mora</h2>' + (LS.get('convidada', null) ? '<p class="mut">Connectada en este mòbil.</p>' : '<p class="mut">Enganxa ací l\'enllaç de Mora que t\'ha passat Víc.</p><div class="add"><input id="enllacMora" autocomplete="off"><button class="btn" onclick="enganxaMora()">Connectar</button></div>') : '');
 }
 function saveCfg() { cfg = { url: $('#c_url').value.trim(), key: $('#c_key').value.trim() }; LS.set('cfg', cfg); since = 0; persist(); sync().then(() => go('')); }
 function copyLink() {
@@ -2655,13 +2660,32 @@ function connectaDesDeEnllac() {
   connecta(m[1]);
 }
 connectaDesDeEnllac();
+// Enllaç de Mora per a Vero: #mora?u=<adreça>&k=<clau>. No toca res més del seu mòbil.
+function connectaMora(text) {
+  const p = new URLSearchParams(text), url = (p.get('u') || '').trim(), key = (p.get('k') || '').trim();
+  if (!/^https:\/\/script\.google\.com\//.test(url) || !key) return 'L\'enllaç no està complet.';
+  if (!cfg.key) return 'Ací l\'app encara no està connectada. Obri-la des de la pantalla d\'inici, entra a la rodeta ⚙︎ i enganxa l\'enllaç on diu Mora.';
+  if (joK() && joK() !== 'vero') return 'Este enllaç és per al mòbil de Vero. En este no s\'ha canviat res.';
+  LS.set('jo', 'vero'); LS.set('convidada', { url, key, fulls: [{ clau: 'mora', nom: 'Mora', ic: '🏖️' }] });
+  return '';
+}
+function moraDesDeEnllac() {
+  const m = location.hash.match(/^#\/?mora\?(.*)$/); if (!m) return;
+  history.replaceState(null, '', location.pathname);
+  const e = connectaMora(m[1]); if (e) setTimeout(() => alert(e));
+}
+moraDesDeEnllac();
+function enganxaMora() {
+  const v = ($('#enllacMora').value || '').trim(), i = v.indexOf('mora?'), e = i < 0 ? 'Això no sembla l\'enllaç de Mora.' : connectaMora(v.slice(i + 5));
+  if (e) alert(e); else go('');
+}
 function enganxaEnllac() {
   const v = ($('#enllac').value || '').trim(); const i = v.indexOf('connecta?');
   if (i < 0) { alert('Això no sembla l\'enllaç de connexió.'); return; }
   if (!connecta(v.slice(i + 9))) { alert('L\'enllaç no està complet.'); return; }
   render(); sync();
 }
-window.addEventListener('hashchange', () => { if (/^#\/?connecta\?/.test(location.hash)) { connectaDesDeEnllac(); sync(); } render(); });
+window.addEventListener('hashchange', () => { if (/^#\/?connecta\?/.test(location.hash)) { connectaDesDeEnllac(); sync(); } moraDesDeEnllac(); render(); });
 render(); showStatus(); sync();
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   // Quan hi ha una versió nova de l'app, s'instal·la sola i la pàgina es recarrega.
