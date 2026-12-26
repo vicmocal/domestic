@@ -1524,7 +1524,7 @@ function pvObri() {
 }
 function pvLleva() {
   if (!confirm(senseMetges() ? 'Desconnectar el teu Drive d\'este mòbil? El que hi ha al Drive no es toca. Per a tornar a activar-lo necessitaràs l\'adreça i la clau.' : 'Llevar aquesta secció d\'aquest aparell? Els documents del Drive no es toquen.')) return;
-  ['dt_privat', 'dt_mora_avisos', 'dt_mora_cridats'].forEach(k => localStorage.removeItem(k)); pv = PV_NOU(); render();
+  ['dt_privat', 'dt_mora_avisos', 'dt_mora_cridats', 'dt_mora_missatge'].forEach(k => localStorage.removeItem(k)); pv = PV_NOU(); render();
 }
 const pvUrl = u => /^https:\/\/(drive|docs)\.google\.com\//.test(u || '') ? esc(u) : '';
 const pvIcona = t => /^image\//.test(t) ? '🖼️' : /pdf/.test(t) ? '📕' : /spreadsheet|sheet/.test(t) ? '📊' : '📄';
@@ -2032,6 +2032,28 @@ function moCridat(id) {
   if (fets[id]) delete fets[id]; else fets[id] = 1;
   LS.set('mora_cridats', fets); render();
 }
+// El missatge tipus per als clients: s'apega una vegada i es guarda només en aquest aparell. Ni al codi (és públic) ni al full.
+const MO_COPIA = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+const moMissatge = () => LS.get('mora_missatge', '');
+function moEdita(v) { fp.ui.missatge = v ? moMissatge() : null; render(); }
+function moGuarda() {
+  const t = String(fp.ui.missatge || '').trim();
+  if (t) LS.set('mora_missatge', t); else localStorage.removeItem('dt_mora_missatge');
+  fp.ui.missatge = null; render();
+}
+function moCopia(b) {
+  const t = moMissatge(); if (!t) return moEdita(true);
+  (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => { const h = b.innerHTML; b.textContent = '✓ Copiat'; setTimeout(() => { b.innerHTML = h; }, 2000); }, () => { alert('No s\'ha pogut copiar sol. Ara t\'ix el text i el pots copiar tu.'); moEdita(true); });
+}
+// WhatsApp vol el número amb el prefix del país; els de 9 xifres són d'ací.
+const moWa = tel => { const n = String(tel).replace(/[^\d+]/g, '').replace(/^(\+|00)/, ''); return n.length < 9 ? '' : 'https://wa.me/' + (n.length === 9 ? '34' + n : n) + (moMissatge() ? '?text=' + encodeURIComponent(moMissatge()) : ''); };
+function moMissatgeHtml(l, bt, fila, enllac) {
+  const ed = fp.ui.missatge;
+  return '<div style="display:flex;align-items:center;gap:8px"><b style="flex:1">✉️ Missatge sense enviar</b>' + (typeof ed === 'string' ? '' : '<button ' + bt + ' onclick="moCopia(this)" aria-label="Copiar el missatge" title="Copiar el missatge">' + MO_COPIA + '</button>' + (moMissatge() ? '<button ' + bt + ' onclick="moEdita(true)" aria-label="Canviar el missatge" title="Canviar el missatge">✏️</button>' : '')) + '</div>' +
+    (typeof ed === 'string' ? '<p class="mut" style="margin:6px 0">Apega ací el missatge que envies. Es guarda només en aquest aparell.</p><textarea rows="8" style="width:100%" oninput="fp.ui.missatge=this.value">' + esc(ed) + '</textarea><div style="display:flex;gap:8px;margin:8px 0"><button ' + bt + ' onclick="moGuarda()">Guardar</button><button ' + bt + ' onclick="moEdita(false)">Cancel·lar</button></div>' : '') +
+    l.map(r => { const wa = moWa(r.tel); return fila(r, wa ? String(r.tel) : 'falta el telèfon', (wa ? '<a ' + bt + ' href="' + esc(wa) + '" target="_blank" rel="noopener">WhatsApp</a>' : '') + enllac(r)); }).join('') +
+    '<p class="mut" style="margin:6px 0 0">Quan l\'envies, posa «Sí» a l\'Excel i se\'n va d\'ací.</p>';
+}
 function moAvisosHtml(a, d) {
   if (!a.n) return '';
   const dia = x => new Date(x + 'T12:00').toLocaleDateString('ca-ES', { day: 'numeric', month: 'short' }), url = fpUrl(MO_PESTANYA), bt = 'class="btn sec" style="background:var(--bg);padding:8px 12px;font-size:14px;text-decoration:none;white-space:nowrap"';
@@ -2039,7 +2061,7 @@ function moAvisosHtml(a, d) {
   const fila = (r, sub, botons) => '<div class="row" style="cursor:default"><div class="t"><div>' + esc(r.nom) + '</div><div class="sub">' + dia(r.ent) + ' · ' + esc(sub) + '</div></div>' + botons + '</div>';
   return '<div class="pvp" style="margin-bottom:14px">' +
     (a.crida.length ? '<b>📞 Cridar: l\'apartament és xicotet</b>' + a.crida.map(r => { const tel = String(r.tel).replace(/[^\d+]/g, ''); return fila(r, (r.adults || r.pers) + (r.adults ? ' adults' : ' persones') + (tel.length > 8 ? '' : ' · falta el telèfon'), (tel.length > 8 ? '<a ' + bt + ' href="tel:' + tel + '">Cridar</a>' : '') + '<button ' + bt + ' data-k="' + esc(moId(r)) + '" onclick="moCridat(this.dataset.k)">Fet</button>'); }).join('') : '') +
-    (a.missatge.length ? '<b' + (a.crida.length ? ' style="display:block;margin-top:12px"' : '') + '>✉️ Missatge sense enviar</b>' + a.missatge.map(r => fila(r, 'quan l\'envies, posa «Sí» a l\'Excel', url ? '<a ' + bt + ' href="' + esc(url + '&range=' + col + (r.i + 2)) + '" target="_blank" rel="noopener">Excel</a>' : '')).join('') : '') + '</div>';
+    (a.missatge.length ? '<div' + (a.crida.length ? ' style="margin-top:12px"' : '') + '>' + moMissatgeHtml(a.missatge, bt, fila, r => url ? '<a ' + bt + ' href="' + esc(url + '&range=' + col + (r.i + 2)) + '" target="_blank" rel="noopener">Excel</a>' : '') + '</div>' : '') + '</div>';
 }
 function moFila(r, caps, valor) {
   const ob = (fp.ui.obert || {})[r.i], dia = x => /^\d{4}-/.test(x) ? new Date(x + 'T12:00').toLocaleDateString('ca-ES', { day: 'numeric', month: 'short' }) : '?';
