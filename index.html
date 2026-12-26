@@ -33,7 +33,6 @@ header h1{font-size:20px;font-weight:600;margin:0;flex:1;white-space:nowrap;over
 .mini div{flex:1;min-width:0}
 .mini small{display:flex;flex-wrap:wrap;gap:2px;margin-top:3px;font-size:12px}
 .mini .cnt{min-width:16px;padding:0 3px;font-size:11px;line-height:16px}
-.mini i{font-style:normal;font-size:11px;opacity:.55}
 /* Mòbils baixets: nou files de botons sense desplaçar. */
 @media (max-height:720px){.tile.mini{min-height:50px}.minis{gap:7px}}
 .big{display:flex;flex-direction:column;gap:12px}
@@ -247,7 +246,7 @@ const SIMPLE = {
 };
 function mapsUrl(i) { const q = (i.dades && i.dades.lloc) || [i.text.replace(/^\(\w+\)\s*/, ''), i.seccio === 'Beni' ? 'Benimaclet' : i.seccio === 'Altres' ? '' : i.seccio, 'València'].filter(Boolean).join(', '); return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q); }
 const DIES = ['Dilluns', 'Dimarts', 'Dimecres', 'Dijous', 'Divendres', 'Dissabte', 'Diumenge'];
-let ui = { q: '', showDone: false, grup: '', unlocked: false, cmOff: {}, cmShop: '' };
+let ui = { q: '', showDone: false, grup: '', cmOff: {}, cmShop: '' };
 
 // ---------- Convidats ----------
 // Persones amb clau pròpia (CONVIDATS d'apps-script/Code.gs i Privat.gs): els scripts només els envien el que és seu
@@ -302,9 +301,9 @@ function convidaHtml(k) {
 
 function home() {
   const n = l => all(l).filter(i => i.estat > 0).length;
-  // Botons baixets perquè càpiga tot l'inici en una pantalla; pany = secció privada.
-  const b = (clic, ic, name, sub, pany) => '<button class="tile mini" onclick="' + clic + '"><span>' + ic + '</span><div>' + name + (sub ? '<small>' + sub + '</small>' : '') + '</div>' + (pany ? '<i>🔒</i>' : '') + '</button>';
-  const t = (h, ic, name, sub, pany) => b('go(\'' + h + '\')', ic, name, sub, pany);
+  // Botons baixets perquè càpiga tot l'inici en una pantalla.
+  const b = (clic, ic, name, sub) => '<button class="tile mini" onclick="' + clic + '"><span>' + ic + '</span><div>' + name + (sub ? '<small>' + sub + '</small>' : '') + '</div>' + '</button>';
+  const t = (h, ic, name, sub) => b('go(\'' + h + '\')', ic, name, sub);
   const np = n('poblet'), nb = n('beni');
   const pend = l => all(l).filter(i => !i.estat).length;
   return '<header class="inici"><h1>Domes<b>TIC</b> <small>El Poblet</small></h1><button class="icon" onclick="go(\'config\')" aria-label="Configuració">⚙︎</button></header>' +
@@ -319,7 +318,7 @@ function iniciGeneral(t) {
     t('converses', '💬', 'Converses', bombolles('converses')) +
     t('menu', '🍽️', 'Menú') +
     (senseMetges() ? '' : t('l/acudits', '😄', 'Acudits', all('acudits').length ? all('acudits').filter(i => i.estat !== 1).length + ' per contar' : '')) +
-    t('regals', '🎁', 'Regals', '', true) +
+    (joK() && !regalsJo() ? '' : t('regals', '🎁', 'Regals')) +
     (senseMetges() ? '' : t('privat', '🩺', 'Metges i escola')) +
     fpLlista().map(f => t('meu/' + f.clau, esc(f.ic || '📄'), esc(f.nom), f.clau === 'mora' && Number(LS.get('mora_avisos', 0)) ? bombolla(Number(LS.get('mora_avisos', 0)), '#e0761e', 'Avisos') : '')).join('') +
     Object.keys(FITXES).filter(k => !enBlanc(k)).map(k => t('f/' + k, FITXES[k].ic, FITXES[k].t, fitxesAvis(k))).join('') +
@@ -795,12 +794,9 @@ function lists() {
 function nice(t) { return t.split(' ').map((w, i) => { const l = w.replace(/[^A-Za-zÀ-ú]/g, ''); if (!l || l !== l.toUpperCase() || (l.length > 1 && !/[AEIOUÀÈÉÍÒÓÚ]/.test(l))) return w; w = w.toLowerCase(); return i ? w : w.charAt(0).toUpperCase() + w.slice(1); }).join(' '); }
 function newList() { const v = $('#nou').value.trim(); if (!v) return; create('llistes', v, { dades: { lid: 'l' + uid() } }); }
 
-// ---------- Llistes privades amb empremta (Regals, Tasques) ----------
-const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-const unb64 = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
-// Cada persona té la seua llista i la seua empremta. La clau de l'empremta es guarda
-// a les dades compartides (llista _empremta), així només l'aparell on es va activar la pot obrir.
-// Per a afegir una persona: una línia ací (k + les seues llistes) i, si vols, un color a COLORS_PERSONA.
+// ---------- Llistes de cada persona (Regals, Tasques, Converses) ----------
+// Sense empremta (Víc 26/12). Regals: cada mòbil obri només la llista del seu amo (LS 'jo'), perquè ningú
+// veja per accident els regals que li preparen. Només s'amaguen a la pantalla: les dades arriben a tots els mòbils.
 const PERSONES = { 'Víc': { k: 'vic', regals: 'regals', tasques: 'tasques', converses: 'converses' }, 'Vero': { k: 'vero', regals: 'regals-vero', tasques: 'tasques-vero', converses: 'converses-vero' },
   'Virtudes': { k: 'virtudes', tasques: 'tasques-virtudes', converses: 'converses-virtudes' }, 'Arann': { k: 'arann', tasques: 'tasques-arann', converses: 'converses-arann' },
   'Manel': { k: 'manel', tasques: 'tasques-manel', converses: 'converses-manel' }, 'Gala': { k: 'gala', tasques: 'tasques-gala', converses: 'converses-gala' } };
@@ -811,9 +807,10 @@ const PRIVADES = { regals: 'Regals', tasques: 'Tasques', converses: 'Converses' 
 const REGALS_LL = Object.values(PERSONES).map(x => x.regals).filter(Boolean);
 const ownerOf = ll => Object.keys(PERSONES).find(n => Object.keys(PRIVADES).some(sec => PERSONES[n][sec] === ll));
 const secOf = ll => Object.keys(PRIVADES).find(sec => Object.values(PERSONES).some(x => x[sec] === ll));
-const credsOf = n => { const it = items['empremta-' + PERSONES[n].k]; return it && !it.esborrat && it.dades && Array.isArray(it.dades.creds) ? it.dades.creds : []; };
+// Llista de regals de qui té el mòbil ('' si no en té o encara no se sap de qui és).
+const regalsJo = () => (Object.values(PERSONES).find(x => x.k === joK()) || {}).regals || '';
 function seedVero() {
-  if (!since) return;
+  if (!since || Object.values(items).some(i => i.llista === 'regals-vero')) return;
   ['Arann', 'Vero', 'Víc', 'Yves'].forEach((g, gi) => [1, 2, 3].forEach(n => {
     const id = 'rv-' + g.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '') + '-' + n;
     if (items[id]) return;
@@ -821,33 +818,6 @@ function seedVero() {
     items[id] = it; pending[id] = JSON.parse(JSON.stringify(it));
   }));
   persist(); later();
-}
-async function unlock(n, sec) {
-  if (!window.PublicKeyCredential) { alert('Aquest mòbil no permet l\'empremta des de l\'app.'); return; }
-  LS.set('qui', n);
-  const challenge = crypto.getRandomValues(new Uint8Array(32));
-  let creds = credsOf(n);
-  const legacy = LS.get('cred', null);
-  if (!creds.length && n === 'Víc' && legacy) creds = [legacy];
-  try {
-    if (!creds.length) {
-      if (!since) { alert('Primer cal connectar i sincronitzar aquest aparell.'); return; }
-      if (!confirm('Activar l\'empremta de ' + n + ' en aquest aparell? Després només s\'obrirà amb l\'empremta d\'aquest aparell.')) return;
-      const c = await navigator.credentials.create({ publicKey: { challenge, rp: { name: 'DomesTIC' }, user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'regals-' + PERSONES[n].k, displayName: 'Regals de ' + n }, pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }], authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged' }, timeout: 60000 } });
-      creds = [b64(c.rawId)];
-    } else {
-      await navigator.credentials.get({ publicKey: { challenge, allowCredentials: creds.map(id => ({ type: 'public-key', id: unb64(id) })), userVerification: 'required', timeout: 60000 } });
-    }
-    if (!credsOf(n).length) {
-      const id = 'empremta-' + PERSONES[n].k;
-      save({ id, llista: '_empremta', text: n, seccio: '', notes: '', estat: 0, pos: 0, dades: { creds }, esborrat: 0 });
-    }
-    ui.unlocked = n;
-    if (n === 'Vero' && sec === 'regals') seedVero();
-    render();
-  } catch (e) {
-    if (e && e.name === 'NotAllowedError' && credsOf(n).length) alert('No s\'ha pogut obrir. Les llistes de ' + n + ' només s\'obrin amb l\'empremta de l\'aparell on es van activar.');
-  }
 }
 // Tasques i Converses: una llista per persona, però sense empremta (Víc 18/12: és lent i no hi ha res privat).
 const OBERTES = ['tasques', 'converses'];
@@ -922,12 +892,11 @@ function privada(sec) {
     if (sel) h += '<button class="btn sec wide" onclick="go(\'edit/' + sel.id + '\')">Canviar el nom o esborrar «' + esc(sel.text) + '»</button>';
     return h;
   }
-  if (!ui.unlocked) {
-    const last = LS.get('qui', '');
-    return header(t, '') + '<div class="lock"><span>🔒</span><p><b>Qui eres?</b></p><p class="mut">Tria i posa la teua empremta.</p><div class="duo">' +
-      Object.keys(PERSONES).filter(n => PERSONES[n][sec]).map(n => '<button class="btn' + (last && last !== n ? ' sec' : '') + '" onclick="unlock(\'' + n + '\',\'' + sec + '\')">' + n + (credsOf(n).length ? '' : ' · activar') + '</button>').join('') + '</div></div>';
-  }
-  return simple(PERSONES[ui.unlocked][sec], t, '').replace('<h1>' + t + '</h1>', '<h1>' + t + ' · ' + esc(ui.unlocked) + '</h1>');
+  if (!joK()) return header(t, '') + '<div class="lock"><p><b>De qui és este mòbil?</b></p><p class="mut">Cadascú veu només els regals que prepara.</p><div class="duo">' +
+    Object.keys(PERSONES).map(x => '<button class="btn" onclick="LS.set(\'jo\',\'' + PERSONES[x].k + '\');render()">' + x + '</button>').join('') + '</div></div>';
+  const l = regalsJo(); if (!l) return header(t, '') + '<div class="empty">Este mòbil no té llista de regals.</div>';
+  if (l === 'regals-vero') seedVero();
+  return simple(l, t, '').replace('<h1>' + t + '</h1>', '<h1>' + t + ' · ' + esc(ownerOf(l)) + '</h1>');
 }
 
 // ---------- Llençols i tovalloles ----------
@@ -2480,7 +2449,7 @@ function fxEsborra(id) {
 // ---------- Editar ----------
 function edit(id) {
   const i = items[id]; if (!i) return header('No trobat', '') + '<div class="empty">Aquest element ja no existeix.</div>';
-  if (secOf(i.llista) && !OBERTES.includes(secOf(i.llista)) && ui.unlocked !== ownerOf(i.llista)) { go(secOf(i.llista)); return ''; }
+  if (REGALS_LL.includes(i.llista) && !esMeua(i.llista)) { go(secOf(i.llista)); return ''; }
   if (!potEditar(i)) return !SIMPLE[i.llista] || !veig(i) || i.esborrat ? header('No trobat', '') + '<div class="empty">Aquest element ja no existeix.</div>'
     : header(PRIVADES[secOf(i.llista)] || '', '') + '<h1 style="font-size:24px;margin:0 0 4px">' + esc(i.text) + '</h1><p class="mut">De ' + esc(ownerOf(i.llista)) + ((i.dades || {}).data ? ' · ' + fxData(i.dades.data) : '') + '. Només es pot llegir.</p>' + (i.notes ? '<div class="note">' + linkify(i.notes) + '</div>' : '');
   if (fitxesDe(i.llista)) return fitxaEdit(i);
@@ -2625,7 +2594,7 @@ function render(keepFocus) {
   if (dragging) return;
   espaisCfg(); menusCfg(); llistesCfg();
   const r = location.hash.replace(/^#\/?/, '');
-  if (r !== lastRoute) { vistaTanca(true); ui.web = undefined; ui.q = ''; ui.grup = ''; ui.editing = false; ui.rbGrup = ui.rbText = ui.rbImport = ui.rbData = ui.rbNotes = ui.dp = ui.dpMes = ui.fc = ui.ll = ui.llCasa = ui.convit = undefined; if (!PRIVADES[p0(r)] && !r.startsWith('edit/')) ui.unlocked = false; lastRoute = r; window.scrollTo(0, 0); }
+  if (r !== lastRoute) { vistaTanca(true); ui.web = undefined; ui.q = ''; ui.grup = ''; ui.editing = false; ui.rbGrup = ui.rbText = ui.rbImport = ui.rbData = ui.rbNotes = ui.dp = ui.dpMes = ui.fc = ui.ll = ui.llCasa = ui.convit = undefined; lastRoute = r; window.scrollTo(0, 0); }
   if (r !== 'privat') pvTanca();
   if (r !== 'despeses' && r !== 'despesa/nova') dpNota = '';
   if (p0(r) !== 'personals') dppTanca();
