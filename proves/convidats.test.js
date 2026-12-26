@@ -52,12 +52,17 @@ const r2 = vir([], des + 1); assert(r2.items.some(i => i.id === 't2' && i.esborr
 
 // ---------- Script privat ----------
 const B = carrega('Privat.gs', x => x.replace('var FULLS = [];', "var FULLS = [{ clau: 'mora', nom: 'Mora', llibre: 'L', pestanya: 'Mora' }, { clau: 'cb', nom: 'CB', llibre: 'L', pestanya: 'CB' }, { clau: 'altre', nom: 'Altre', llibre: 'L', pestanya: 'Altre' }];")
-  .replace('var CONVIDATS = {};', "var CONVIDATS = { virtudes: { nom: 'Virtudes', fulls: ['mora', 'cb'] } };").replace("var RENDA = '';", "var RENDA = 'renda';"));
+  .replace('var CONVIDATS = {};', "var CONVIDATS = { virtudes: { nom: 'Virtudes', fulls: ['mora', 'cb'] }, vero: { nom: 'Vero', fulls: ['mora'] } };").replace("var RENDA = '';", "var RENDA = 'renda';"));
 const k2 = B.post({ key: 'general', accio: 'convida', qui: 'virtudes' }).clau, fa = cos => B.post(Object.assign({ key: k2 }, cos));
 assert.deepEqual(fa({}).grups, []); assert.deepEqual(fa({}).fulls.map(f => f.clau), ['mora', 'cb']);
 assert.equal(fa({ accio: 'full', clau: 'mora' }).files[0][0], 'Mora'); assert.equal(fa({ accio: 'full', clau: 'altre' }).ok, false);
 for (const accio of ['llig', 'guarda', 'convida', 'qualsevol']) assert.equal(fa({ accio, qui: 'virtudes' }).error, 'permis');
 assert.equal(fa({ accio: 'renda' }).renda, false);
+// Vero: només Mora, mai CB ni els documents.
+const k3 = B.post({ key: 'general', accio: 'convida', qui: 'vero' }).clau, ve = cos => B.post(Object.assign({ key: k3 }, cos));
+assert(k3 && k3 !== k2); assert.deepEqual(ve({}).fulls.map(f => f.clau), ['mora']); assert.deepEqual(ve({}).grups, []);
+assert.equal(ve({ accio: 'full', clau: 'mora' }).files[0][0], 'Mora'); assert.equal(ve({ accio: 'full', clau: 'cb' }).ok, false);
+for (const accio of ['llig', 'guarda', 'convida']) assert.equal(ve({ accio, qui: 'vero' }).error, 'permis');
 const d = id => ({ id, data: '2026-12-26', import: 5, text: id });
 B.post({ key: 'general', accio: 'despeses', canvis: [d('devicvic')] });
 const seues = fa({ accio: 'despeses', canvis: [d('devirtudes')] });
