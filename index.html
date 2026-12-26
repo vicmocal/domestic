@@ -2032,9 +2032,18 @@ function moFet(llista, id) { // llista: 'mora_cridats' o 'mora_enviats'
   if (fets[id]) delete fets[id]; else fets[id] = 1;
   LS.set(llista, fets); render();
 }
-// El missatge tipus per als clients: s'apega una vegada i es guarda només en aquest aparell. Ni al codi (és públic) ni al full.
+// El missatge tipus per als clients: el de la cel·la de davall del títol «Missatge per als clients» del full, si hi és; si no,
+// el que la persona apega una vegada i es guarda només en aquest aparell. Al codi no pot anar, que és públic.
 const MO_COPIA = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:block"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
-const moMissatge = () => LS.get('mora_missatge', '');
+function moDelFull() {
+  const fs = fp.d ? fp.d.files : [];
+  for (let i = 0; i < fs.length - 1; i++) {
+    const c = fs[i].findIndex(x => normT(String(x)) === 'missatge per als clients');
+    if (c >= 0) return String(fs[i + 1][c] || '').trim();
+  }
+  return '';
+}
+const moMissatge = () => moDelFull() || LS.get('mora_missatge', '');
 function moEdita(v) { fp.ui.missatge = v ? moMissatge() : null; render(); }
 function moGuarda() {
   const t = String(fp.ui.missatge || '').trim();
@@ -2049,7 +2058,7 @@ function moCopia(b) {
 const moWa = tel => { const n = String(tel).replace(/[^\d+]/g, '').replace(/^(\+|00)/, ''); return n.length < 9 ? '' : 'https://wa.me/' + (n.length === 9 ? '34' + n : n) + (moMissatge() ? '?text=' + encodeURIComponent(moMissatge()) : ''); };
 function moMissatgeHtml(l, bt, fila) {
   const ed = fp.ui.missatge;
-  return '<div style="display:flex;align-items:center;gap:8px"><b style="flex:1">✉️ Missatge sense enviar</b>' + (typeof ed === 'string' ? '' : '<button ' + bt + ' onclick="moCopia(this)" aria-label="Copiar el missatge" title="Copiar el missatge">' + MO_COPIA + '</button>' + (moMissatge() ? '<button ' + bt + ' onclick="moEdita(true)" aria-label="Canviar el missatge" title="Canviar el missatge">✏️</button>' : '')) + '</div>' +
+  return '<div style="display:flex;align-items:center;gap:8px"><b style="flex:1">✉️ Missatge sense enviar</b>' + (typeof ed === 'string' ? '' : '<button ' + bt + ' onclick="moCopia(this)" aria-label="Copiar el missatge" title="Copiar el missatge">' + MO_COPIA + '</button>' + (moMissatge() && !moDelFull() ? '<button ' + bt + ' onclick="moEdita(true)" aria-label="Canviar el missatge" title="Canviar el missatge">✏️</button>' : '')) + '</div>' +
     (typeof ed === 'string' ? '<p class="mut" style="margin:6px 0">Apega ací el missatge que envies. Es guarda només en aquest aparell.</p><textarea rows="8" style="width:100%" oninput="fp.ui.missatge=this.value">' + esc(ed) + '</textarea><div style="display:flex;gap:8px;margin:8px 0"><button ' + bt + ' onclick="moGuarda()">Guardar</button><button ' + bt + ' onclick="moEdita(false)">Cancel·lar</button></div>' : '') +
     l.map(r => { const wa = moWa(r.tel); return fila(r, wa ? String(r.tel) : 'falta el telèfon', (wa ? '<a ' + bt + ' href="' + esc(wa) + '" target="_blank" rel="noopener">WhatsApp</a>' : '') + '<button ' + bt + ' data-k="' + esc(moId(r)) + '" onclick="moFet(\'mora_enviats\',this.dataset.k)">Fet</button>'); }).join('');
 }
