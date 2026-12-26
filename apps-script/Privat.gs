@@ -27,6 +27,11 @@
  *
  * FULLS (opcional) són pestanyes d'un full de càlcul teu que l'app mostra, només en els aparells
  * connectats a este script. Només es lligen: { clau: 'mora' o 'cb', nom, ic, llibre: 'enllaç', pestanya }
+ *
+ * CONVIDATS (opcional) són altres persones que poden usar este script amb una clau pròpia i limitada:
+ *   { virtudes: { nom: 'Virtudes', fulls: ['mora', 'cb'] } }
+ * Només veuen eixos FULLS i les seues despeses personals, que van a un full de càlcul a banda en este Drive.
+ * Mai els documents, ni la renda, ni les despeses de l'amo. La clau es crea sola quan l'app la demana.
  */
 var RENDA = '';
 var DESCRIPCIONS = '';
@@ -35,6 +40,7 @@ var GRUPS = [
   { nom: 'Escola', carpetes: [], fitxers: [] }
 ];
 var FULLS = [];
+var CONVIDATS = {};
 
 function configurar() {
   var props = PropertiesService.getScriptProperties();
@@ -52,6 +58,28 @@ function configurar() {
   Logger.log(lector_() ? 'Lector de fotos: activat' : 'Lector de fotos: NO activat. Prem el + de Serveis, tria Drive API i prem Afig.');
   if (typeof activarVista === 'function') activarVista(); // Vehicles i Cases, si el script du eixa part
   Logger.log('Clau privada: ' + clau);
+}
+
+var CONVIDAT = ''; // qui fa la petició, si no és l'amo; ho posa doPost
+function clauDe_(qui, crea) {
+  var props = PropertiesService.getScriptProperties(), clau = props.getProperty('CLAU_' + qui);
+  if (!clau && crea) {
+    clau = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '').slice(0, 40);
+    props.setProperty('CLAU_' + qui, clau);
+  }
+  return clau;
+}
+function convidat_(key) {
+  return Object.keys(CONVIDATS).filter(function (q) { var c = clauDe_(q); return !!c && c === key; })[0] || '';
+}
+function convidatFa_(cos) {
+  var C = CONVIDATS[CONVIDAT];
+  if (cos.accio === 'full') return C.fulls.indexOf(cos.clau) >= 0 ? pestanya_(cos.clau) : { ok: false, error: 'full' };
+  if (cos.accio === 'despeses') { var r = despeses_(cos.canvis); r.url = ''; return r; }
+  if (cos.accio === 'renda') return { ok: true, renda: false };
+  if (cos.accio) return { ok: false, error: 'permis' };
+  return { ok: true, grups: [], desa: false, lector: false,
+    fulls: FULLS.filter(function (f) { return C.fulls.indexOf(f.clau) >= 0; }).map(function (f) { return { clau: f.clau, nom: f.nom, ic: f.ic }; }) };
 }
 
 function id_(enllac) {
@@ -183,20 +211,20 @@ function guarda_(cos) {
 var DESPESES_FULL = 'Despeses';
 
 function despesesFull_() {
-  var props = PropertiesService.getScriptProperties(), id = props.getProperty('DESPESES');
+  var props = PropertiesService.getScriptProperties(), on = 'DESPESES' + (CONVIDAT ? '_' + CONVIDAT : ''), id = props.getProperty(on);
   if (id) {
     var vell = SpreadsheetApp.openById(id).getSheetByName(DESPESES_FULL);
     if (!vell) throw new Error('Al full de despeses falta la pestanya «' + DESPESES_FULL + '».');
     return vell;
   }
-  var llibre = SpreadsheetApp.create('Despeses personals (DomesTIC)'), sh = llibre.getSheets()[0];
+  var llibre = SpreadsheetApp.create('Despeses personals' + (CONVIDAT ? ' de ' + CONVIDATS[CONVIDAT].nom : '') + ' (DomesTIC)'), sh = llibre.getSheets()[0];
   llibre.setSpreadsheetTimeZone(Session.getScriptTimeZone());
   sh.setName(DESPESES_FULL);
   sh.getRange(1, 1, 1, 5).setValues([['Data', 'Import', 'Concepte', 'Categoria', 'id']]).setFontWeight('bold');
   sh.setFrozenRows(1);
   sh.getRange('A2:A').setNumberFormat('dd/mm/yyyy');
   sh.getRange('B2:B').setNumberFormat('#,##0.00');
-  props.setProperty('DESPESES', llibre.getId());
+  props.setProperty(on, llibre.getId());
   return sh;
 }
 
@@ -303,8 +331,12 @@ function doPost(e) {
   var cos;
   try { cos = JSON.parse(e.postData.contents); } catch (err) { return resposta_({ ok: false, error: 'json' }); }
   var clau = PropertiesService.getScriptProperties().getProperty('CLAU');
-  if (!clau || !cos || cos.key !== clau) return resposta_({ ok: false, error: 'clau' });
+  if (!clau || !cos || !cos.key) return resposta_({ ok: false, error: 'clau' });
+  CONVIDAT = cos.key === clau ? '' : convidat_(cos.key);
+  if (cos.key !== clau && !CONVIDAT) return resposta_({ ok: false, error: 'clau' });
   try {
+    if (CONVIDAT) return resposta_(convidatFa_(cos));
+    if (cos.accio === 'convida') return resposta_(CONVIDATS.hasOwnProperty(cos.qui) ? { ok: true, convidat: cos.qui, clau: clauDe_(cos.qui, true) } : { ok: false, error: 'convidat' });
     if (cos.accio === 'full') return resposta_(pestanya_(cos.clau));
     if (cos.accio === 'llig') return resposta_(llig_(cos));
     if (cos.accio === 'guarda') return resposta_(guarda_(cos));

@@ -184,11 +184,13 @@ async function sync() {
       const p = pending[it.id];
       if (!p || it.actualitzat >= p.actualitzat) { items[it.id] = it; if (p) delete pending[it.id]; }
     }
+    if (CONVIDATS[j.qui] && joK() !== j.qui) LS.set('jo', j.qui);
     since = j.now; lastErr = ''; persist(); if (!pv.nou && !ui.vsel && !ui.dp && !dpp.f) render(); // no molestar mentre s'ompli una fitxa
   } catch (e) {
     lastErr = navigator.onLine ? (e.message || 'Error de connexió') : 'Sense connexió';
   }
   syncing = false; showStatus();
+  if (!lastErr) convidatFulls();
   if (syncAgain) { syncAgain = false; sync(); }
 }
 function showStatus() {
@@ -220,7 +222,7 @@ function header(title, back) {
 function groupBy(arr, f) { const m = new Map(); arr.forEach(x => { const k = f(x) || ''; if (!m.has(k)) m.set(k, []); m.get(k).push(x); }); return m; }
 
 // ---------- Seccions ----------
-const SHOPS = { poblet: 'Compra Poblet', beni: 'Compra Beni' };
+const SHOPS = { poblet: 'Compra Poblet', beni: 'Compra Beni', fonteta: 'Compra Fonteta' };
 const SECS = ['Fruita i verdura', 'Per a picar', 'Fresc: carn, peix i pa', 'Despensa', 'Higiene', 'Begudes', 'Neteja', 'Esmorzar i làctics', 'Embotit i formatge', 'Altres'];
 const SIMPLE = {
   // ara: la marca vol dir «es pot fer ara» (no «feta»); les fetes s'esborren.
@@ -246,6 +248,57 @@ function mapsUrl(i) { const q = (i.dades && i.dades.lloc) || [i.text.replace(/^\
 const DIES = ['Dilluns', 'Dimarts', 'Dimecres', 'Dijous', 'Divendres', 'Dissabte', 'Diumenge'];
 let ui = { q: '', showDone: false, grup: '', cmOff: {}, cmShop: '' };
 
+// ---------- Convidats ----------
+// Persones amb clau pròpia (CONVIDATS d'apps-script/Code.gs i Privat.gs): els scripts només els envien el que és seu
+// i només els deixen canviar la seua compra, les seues Tasques i Converses i les seues despeses personals. Ací només
+// es trien els botons i les pantalles. La resta (fulles, Mora, CB i el que els compartixen) és de només lectura.
+const CONVIDATS = {
+  virtudes: { rutes: /^$|^compra$|^compra\/fonteta(?!\/passar)|^personals|^(tasques|converses)$|^l\/(tasques|converses)-virtudes$|^edit\/|^f\/(cases|vehicles)$|^meu\/(mora|cb)(\/|$)|^config$/ }
+};
+const convidat = () => CONVIDATS[joK()] || null;
+const potEditar = i => !convidat() || i.llista === shopJo() || i.llista === 'tendes' || esMeua(i.llista);
+// Els botons Mora i CB: els diu el script privat. Es mira una vegada cada volta que s'obri l'app.
+let cvFulls = false;
+async function convidatFulls() {
+  const c = LS.get('privat', null); if (cvFulls || !c || !convidat()) return;
+  cvFulls = true;
+  try { const g = await pvBaixa(c.url, c.key); LS.set('privat', Object.assign({}, c, { fulls: g.fulls })); if (!location.hash.replace(/^#\/?/, '')) render(); }
+  catch (e) { cvFulls = false; } // ho torna a provar en la pròxima sincronització
+}
+function iniciConvidat() {
+  const t = (h, ic, name, sub) => '<button class="tile" onclick="go(\'' + h + '\')"><span>' + ic + '</span><div>' + name + (sub ? '<br><small>' + sub + '</small>' : '') + '</div></button>';
+  return '<div class="grid">' + t('compra/' + shopJo(), SHOP_IC[shopJo()], SHOPS[shopJo()], bombollesTendes(shopJo())) + t('personals', '💶', 'Despeses') +
+    t('tasques', '✅', 'Tasques', bombolles('tasques')) + t('converses', '💬', 'Converses', bombolles('converses')) +
+    ['cases', 'vehicles'].map(k => t('f/' + k, FITXES[k].ic, FITXES[k].t, fitxesAvis(k))).join('') +
+    fpLlista().map(f => t('meu/' + f.clau, esc(f.ic || '📄'), esc(f.nom))).join('') + '</div>';
+}
+// Des del mòbil de Víc: demana als dos scripts la clau de la persona i en fa un sol enllaç que ho connecta tot.
+async function convida(k) {
+  const c = LS.get('privat', null), f = ui.convit = { k, msg: 'Preparant l\'enllaç…', link: '' }; render();
+  const demana = async (url, key) => {
+    const j = await (await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key, accio: 'convida', qui: k, since: Date.now() * 2 }) })).json();
+    return j.ok && j.convidat === k && j.clau || '';
+  };
+  try {
+    if (!c) throw new Error('Este mòbil no té connectat el script privat (el de «Metges i escola»).');
+    const [a, b] = await Promise.all([demana(cfg.url, cfg.key), demana(c.url, c.key)]);
+    const falta = [!a && 'el principal (el del full de dades)', !b && 'el privat (el de «Metges i escola»)'].filter(Boolean);
+    if (falta.length) throw new Error('Encara falta posar el codi nou i publicar una Versió nova en: ' + falta.join(' i ') + '.');
+    f.link = location.origin + location.pathname + '#connecta?' + new URLSearchParams({ u: cfg.url, k: a, qui: k, pu: c.url, pk: b });
+    f.msg = 'Envia-li este enllaç i obri\'l en el seu mòbil, no en el teu. Només és per a ' + dpNom(k) + ': no l\'envies a ningú més.';
+  } catch (e) { f.msg = e instanceof TypeError ? 'No s\'ha pogut connectar. Torna-ho a provar.' : e.message; }
+  render();
+}
+function convidaEnvia() {
+  const l = ui.convit.link, copia = () => (navigator.clipboard ? navigator.clipboard.writeText(l) : Promise.reject()).then(() => alert('Enllaç copiat.'), () => prompt('Copia aquest enllaç:', l));
+  if (navigator.share) navigator.share({ text: l }).catch(e => { if (e.name !== 'AbortError') copia(); }); else copia();
+}
+function convidaHtml(k) {
+  const f = ui.convit;
+  return '<h2>El mòbil de ' + dpNom(k) + '</h2>' + (f ? '<p class="mut">' + esc(f.msg) + '</p>' : '') +
+    (f && f.link ? '<button class="btn wide" onclick="convidaEnvia()">Enviar l\'enllaç</button>' : '<button class="btn sec wide" onclick="convida(\'' + k + '\')">Fer l\'enllaç per a connectar-lo</button>');
+}
+
 function home() {
   const n = l => all(l).filter(i => i.estat > 0).length;
   // Botons baixets perquè càpiga tot l'inici en una pantalla.
@@ -255,7 +308,10 @@ function home() {
   const pend = l => all(l).filter(i => !i.estat).length;
   return '<header class="inici"><h1>Domes<b>TIC</b> <small>El Poblet</small></h1><button class="icon" onclick="go(\'config\')" aria-label="Configuració">⚙︎</button></header>' +
     (!cfg.url ? '<div class="note" style="margin-bottom:16px"><b>Connecta aquest aparell</b><p class="mut" style="margin:6px 0 10px">Enganxa ací l\'enllaç de connexió que t\'han passat.</p><div class="add"><input id="enllac" placeholder="https://vicmocal.github.io/domestic/#connecta…" autocomplete="off"><button class="btn" onclick="enganxaEnllac()">Connectar</button></div></div>' : '') +
-    '<div class="grid minis">' +
+    (convidat() ? iniciConvidat() : iniciGeneral(t));
+}
+function iniciGeneral(t) {
+  return '<div class="grid minis">' +
     (shopJo() ? t('compra/' + shopJo(), SHOP_IC[shopJo()], SHOPS[shopJo()], bombollesTendes(shopJo())) : t('compra', '🛒', 'Compra')) +
     t('despeses', '💶', 'Despeses', esc(dpResum()).replace(/ €/g, '&nbsp;€')) +
     t('tasques', '✅', 'Tasques', bombolles('tasques')) +
@@ -300,10 +356,10 @@ function bombollesTendes(s) {
   return (b + (resta ? ' ' + bombolla(resta, '#8a8a8e', 'Qualsevol tenda') : '')).trim();
 }
 const DEF_TENDA = { poblet: 'Consum', beni: 'Mercadona' };
-// Cada persona veu només la seua compra: Víc la del Poblet i Vero la de Beni (de qui és el mòbil: LS 'jo').
-const SHOP_DE = { vic: 'poblet', vero: 'beni' };
-const SHOP_IC = { poblet: '🛒', beni: '🧺' };
-const shopJo = () => SHOP_DE[dpJo()] || '';
+// Cada persona veu només la seua compra: Víc la del Poblet, Vero la de Beni i Virtudes la de la Fonteta (de qui és el mòbil: LS 'jo').
+const SHOP_DE = { vic: 'poblet', vero: 'beni', virtudes: 'fonteta' };
+const SHOP_IC = { poblet: '🛒', beni: '🧺', fonteta: '🛒' };
+const shopJo = () => SHOP_DE[joK()] || '';
 // Nota «Passat per …»: només mentre està pendent; en comprar-lo o llevar-lo es perd.
 const passatDe = i => i.estat > 0 && i.dades && i.dades.passat ? '<div class="sub passat">↪️ Passat per ' + esc(dpNom(i.dades.passat)) + '</div>' : '';
 function sensePassat(i) { if (i.dades && i.dades.passat) { i.dades = Object.assign({}, i.dades); delete i.dades.passat; } }
@@ -311,7 +367,7 @@ const shopAltra = s => Object.keys(SHOPS).find(k => k !== s);
 const amoShop = s => dpNom(Object.keys(SHOP_DE).find(k => SHOP_DE[k] === s));
 function compraQui() {
   return header('Compra', '') + '<div class="lock"><p><b>De qui és este mòbil?</b></p><p class="mut">Cadascú veu només la seua compra.</p><div class="duo">' +
-    Object.keys(SHOP_DE).map(k => '<button class="btn" onclick="LS.set(\'jo\',\'' + k + '\');go(\'compra/' + SHOP_DE[k] + '\')">' + dpNom(k) + '</button>').join('') + '</div></div>';
+    DP_GENT.map(k => '<button class="btn" onclick="LS.set(\'jo\',\'' + k + '\');go(\'compra/' + SHOP_DE[k] + '\')">' + dpNom(k) + '</button>').join('') + '</div></div>';
 }
 // «Passar compra a…»: tries productes de la teua llista pendent i van a la de l'altra persona.
 function shopPassar(s) {
@@ -343,7 +399,7 @@ function shopMenu(s) {
   return header(SHOPS[s], '') + '<div class="grid">' +
     t('compra/' + s + '/afegir', '📝', 'Llista de la compra', p.length ? '<b class="cnt">' + p.length + '</b>' : '').replace('class="tile"', 'class="tile ample"') +
     tendes().map(n => { const k = p.filter(i => tendaOf(i) === n).length; const b = t('compra/' + s + '/t/' + n, logo(n), n, k ? bombolla(k, colorTenda(n), n) : ''); return k ? b.replace('class="tile"', 'class="tile verd"') : b; }).join('') + '</div>' +
-    (p.length ? '<button class="btn sec wide" onclick="ui.pas={};go(\'compra/' + s + '/passar\')">↪️ Passar compra a ' + esc(amoShop(shopAltra(s))) + '</button>' : '') +
+    (p.length && !convidat() ? '<button class="btn sec wide" onclick="ui.pas={};go(\'compra/' + s + '/passar\')">↪️ Passar compra a ' + esc(amoShop(shopAltra(s))) + '</button>' : '') +
     '<button class="btn sec wide" onclick="go(\'compra/' + s + '/nova-tenda\')">➕ Afegir una altra tenda</button>';
 }
 function novaTendaForm(s) {
@@ -477,7 +533,7 @@ function toggleCart(id) { const i = items[id]; i.estat = i.estat === 2 ? 1 : 2; 
 function finishShop(s, tenda) {
   all(s).filter(i => i.estat === 2).forEach(i => { i.estat = 0; sensePassat(i); i.actualitzat = Date.now(); items[i.id] = i; pending[i.id] = JSON.parse(JSON.stringify(i)); });
   // En acabar, pregunta si es vol apuntar a Despeses (la tenda ja va posada; es pot saltar).
-  if (tenda) ui.fc = { s, tenda, import: '', paga: dpJo() || DP_GENT[0], tipus: '' };
+  if (tenda) ui.fc = { s, tenda, import: '', paga: convidat() ? joK() : dpJo() || DP_GENT[0], tipus: convidat() ? 'ind' : '' };
   persist(); render(); later();
   setTimeout(() => { const e = $('#fc_import'); if (e) e.focus(); }, 60);
 }
@@ -488,8 +544,8 @@ function fiCompraBox() {
   return '<div class="note" style="margin-bottom:14px"><b>Compra acabada. L\'afegim a Despeses?</b>' +
     '<p class="mut" style="margin:4px 0 10px">Compra ' + esc(f.tenda) + ' · ' + new Date().toLocaleDateString('ca', { day: 'numeric', month: 'short' }) + '</p>' +
     '<input id="fc_import" inputmode="decimal" placeholder="Quant ha costat? 0,00 €" autocomplete="off" value="' + esc(f.import) + '" oninput="ui.fc.import=this.value" onkeydown="if(event.key===\'Enter\')fcGuarda()">' +
-    '<label>Qui paga</label><div class="tria">' + DP_GENT.map(k => bot(f.paga === k, 'fcPaga(\'' + k + '\')', dpNom(k))).join('') + '</div>' +
-    '<label>És compartida o individual?</label><div class="tria petit">' + bot(f.tipus === 'comp', 'fcTipus(\'comp\')', 'Compartida') + (f.paga === dpJo() ? bot(f.tipus === 'ind', 'fcTipus(\'ind\')', 'Individual') : '') + DP_GENT.filter(k => k !== f.paga).map(k => bot(f.tipus === k, 'fcTipus(\'' + k + '\')', 'Tota de ' + dpNom(k))).join('') + '</div>' +
+    (convidat() ? '' : '<label>Qui paga</label><div class="tria">' + DP_GENT.map(k => bot(f.paga === k, 'fcPaga(\'' + k + '\')', dpNom(k))).join('') + '</div>' +
+    '<label>És compartida o individual?</label><div class="tria petit">' + bot(f.tipus === 'comp', 'fcTipus(\'comp\')', 'Compartida') + (f.paga === dpJo() ? bot(f.tipus === 'ind', 'fcTipus(\'ind\')', 'Individual') : '') + DP_GENT.filter(k => k !== f.paga).map(k => bot(f.tipus === k, 'fcTipus(\'' + k + '\')', 'Tota de ' + dpNom(k))).join('') + '</div>') +
     (f.tipus === 'ind' && !fcPrivadaActiva() ? '<p class="mut" style="margin:8px 0 0">Les despeses individuals van a la teua part privada, que encara no està activada en este mòbil. Mentrestant no es poden apuntar des d\'ací.</p>' : '') +
     '<div class="duo" style="margin-top:12px"><button class="btn" onclick="fcGuarda()">Afegir a despeses</button><button class="btn sec" onclick="ui.fc=undefined;render()">Ara no</button></div></div>';
 }
@@ -602,7 +658,7 @@ function rowSimple(i, c) {
   if (i.notes) sub.push(i.notes.replace(/\s+/g, ' ').slice(0, 70));
   const drag = c.ordre && !ui.q.trim() && (i.estat !== 1 || c.ara) && (!c.ull || i.llista === ui.llistaVista);
   return '<div class="row ' + (i.estat === 1 && c.check ? (c.dalt ? 'on imp' : c.ara ? 'on' : 'on done') : '') + '" data-id="' + i.id + '" onclick="go(\'edit/' + i.id + '\')">' +
-    (c.check ? '<div class="chk" onclick="event.stopPropagation();toggleDone(\'' + i.id + '\')">' + (i.estat === 1 ? '✓' : '') + '</div>' : '') +
+    (c.check ? '<div class="chk"' + (potEditar(i) ? ' onclick="event.stopPropagation();toggleDone(\'' + i.id + '\')"' : '') + '>' + (i.estat === 1 ? '✓' : '') + '</div>' : '') +
     '<div class="t"><div>' + esc(i.text) + '</div>' + (sub.length ? '<div class="sub">' + esc(sub.join(' · ')) + '</div>' : '') +
     (c.ull && i.dades && i.dades.passat ? '<div class="sub passat">↪️ Passat per ' + esc(dpNom(i.dades.passat)) + '</div>' : '') + '</div>' +
     (c.maps ? '<a class="map" href="' + esc(mapsUrl(i)) + '" target="_blank" rel="noopener" onclick="event.stopPropagation()" aria-label="Obrir a Google Maps">📍</a>' : '') +
@@ -669,7 +725,7 @@ function menuACompra(l) {
   const s = ui.cmShop || shopJo() || (l === 'menu-beni' ? 'beni' : l === 'menu-poblet' ? 'poblet' : '');
   const plats = all(l), vist = new Set();
   let h = header('Passar a la compra', 'l/' + l), n = 0;
-  h += '<p class="mut">A quina llista?</p><div class="tabs">' + Object.keys(SHOPS).map(k => '<button class="' + (s === k ? 'act' : '') + '" onclick="ui.cmShop=\'' + k + '\';render()">' + (k === shopJo() ? 'La meua compra' : SHOPS[k]) + '</button>').join('') + '</div>';
+  h += '<p class="mut">A quina llista?</p><div class="tabs">' + DP_GENT.map(k => SHOP_DE[k]).map(k => '<button class="' + (s === k ? 'act' : '') + '" onclick="ui.cmShop=\'' + k + '\';render()">' + (k === shopJo() ? 'La meua compra' : SHOPS[k]) + '</button>').join('') + '</div>';
   for (const pl of plats) {
     const r = pl.dades && pl.dades.rec && items[pl.dades.rec];
     h += '<h2>' + esc(pl.text) + (pl.dades && pl.dades.dia ? ' · ' + esc(pl.dades.dia) : '') + '</h2>';
@@ -821,7 +877,8 @@ function privada(sec) {
   const t = PRIVADES[sec];
   if (OBERTES.includes(sec)) {
     if (!joK()) return header(t, '') + '<div class="lock"><p><b>De qui és este mòbil?</b></p><p class="mut">Cadascú veu les seues i les que li compartixen.</p><div class="duo">' +
-      Object.keys(PERSONES).filter(x => PERSONES[x][sec]).map(x => '<button class="btn" onclick="LS.set(\'jo\',\'' + PERSONES[x].k + '\');triaPersona(\'' + x + '\')">' + x + '</button>').join('') + '</div></div>';
+      Object.keys(PERSONES).filter(x => PERSONES[x][sec] && !CONVIDATS[PERSONES[x].k]).map(x => '<button class="btn" onclick="LS.set(\'jo\',\'' + PERSONES[x].k + '\');triaPersona(\'' + x + '\')">' + x + '</button>').join('') + '</div></div>';
+    if (convidat()) return simple(PERSONES[dpNom(joK())][sec], t, '');
     const n = PERSONES[LS.get('qui', '')] ? LS.get('qui', '') : '';
     if (!n) return header(t, '') + '<div class="lock"><p><b>Qui eres?</b></p><div class="duo">' + Object.keys(PERSONES).filter(x => PERSONES[x][sec]).map(x => '<button class="btn" onclick="triaPersona(\'' + x + '\')">' + x + '</button>').join('') + '</div></div>';
     const extra = llistesDe(sec), sel = extra.find(x => x.dades.lid === LS.get('tab-' + sec, ''));
@@ -873,7 +930,7 @@ function llTasca(l) {
 function llencols() {
   const casa = llCasa(), t = 'Llençols i tovalloles';
   if (!shopJo()) return header(t, '') + '<div class="lock"><p><b>De qui és este mòbil?</b></p><p class="mut">Podreu triar Poblet o Beni; els avisos de Víc són els del Poblet i els de Vero, els de Beni.</p><div class="duo">' +
-    Object.keys(SHOP_DE).map(k => '<button class="btn" onclick="dpSocJo(\'' + k + '\')">' + dpNom(k) + '</button>').join('') + '</div></div>';
+    DP_GENT.map(k => '<button class="btn" onclick="dpSocJo(\'' + k + '\')">' + dpNom(k) + '</button>').join('') + '</div></div>';
   const sel = ui.ll || (ui.ll = {});
   const fila = ([k, nom]) => {
     const d = llData(casa, k), n = d ? llFa(d) : 0, hui = d && n <= 0, on = hui || sel[k];
@@ -1272,7 +1329,8 @@ const dppAvis = () => dpp.msg ? '<p class="mut" style="color:var(--warn)">' + es
 const dppNomMes = m => new Date(m + '-15T12:00').toLocaleDateString('ca', { month: 'long', year: 'numeric' });
 function dppMou(n) { const d = new Date(dpp.mes + '-15T12:00'); d.setMonth(d.getMonth() + n); dpp.mes = fxISO(d).slice(0, 7); render(); }
 function personals(id) {
-  const cap = header('Despeses', '') + dpTabs(1);
+  const cap = header('Despeses', '') + (convidat() ? '' : dpTabs(1));
+  if (convidat() && !LS.get('privat', null)) return cap + '<div class="empty">Falta connectar esta part. Demana a Víc que et torne a enviar l\'enllaç.</div>';
   if (!LS.get('privat', null)) return cap + '<div class="lock"><p><b>Primer has d\'activar ' + (senseMetges() ? 'el teu Drive' : '«Metges i escola»') + '</b></p><p class="mut">Les teues despeses personals es guarden al teu Drive amb el mateix script privat. Ningú més les veu des de l\'app.</p><button class="btn wide" onclick="go(\'privat\')">' + (senseMetges() ? 'Activar el meu Drive' : 'Anar a «Metges i escola»') + '</button></div>';
   if (!dpp.d) {
     if (!dpp.msg) { if (!dpp.treballant) setTimeout(() => { if (p0(location.hash.slice(1)) === 'personals' && !dpp.d) dppObri(); }); return cap + '<div class="empty">Obrint…</div>'; }
@@ -1334,7 +1392,7 @@ async function dppGuarda(esborra) {
 let dppFallida = null; // si falla i es torna a provar, conserva l'id per a no duplicar-la
 window.dpPrivadaActiva = () => !!LS.get('privat', null);
 window.dpPrivadaGuarda = async ({ id: did, text, import: c, data, paga, cat }) => {
-  if (paga && paga !== dpJo()) throw new Error(dpJo() ? 'des d\'este mòbil només es poden apuntar les despeses personals de ' + dpNom(dpJo()) + '.' : 'entra primer a Despeses i digues de qui és este mòbil.');
+  if (paga && paga !== joK()) throw new Error(dpJo() ? 'des d\'este mòbil només es poden apuntar les despeses personals de ' + dpNom(dpJo()) + '.' : 'entra primer a Despeses i digues de qui és este mòbil.');
   const clau = [text, c, data].join('|'), id = dppFallida && dppFallida.clau === clau ? dppFallida.id : did || uid();
   dppFallida = { clau, id };
   await dppCrida([{ id, data, import: c / 100, text, cat: cat || '' }]);
@@ -2029,7 +2087,7 @@ function moMissatgeHtml(l, bt, fila) {
     l.map(r => { const wa = moWa(r.tel); return fila(r, wa ? String(r.tel) : 'falta el telèfon', (wa ? '<a ' + bt + ' href="' + esc(wa) + '" target="_blank" rel="noopener">WhatsApp</a>' : '') + '<button ' + bt + ' data-k="' + esc(moId(r)) + '" onclick="moFet(\'mora_enviats\',this.dataset.k)">Fet</button>'); }).join('');
 }
 function moAvisosHtml(a) {
-  if (!a.n) return '';
+  if (!a.n || convidat()) return ''; // són faenes de qui porta les reserves
   const dia = x => new Date(x + 'T12:00').toLocaleDateString('ca-ES', { day: 'numeric', month: 'short' }), bt = 'class="btn sec" style="background:var(--bg);padding:8px 12px;font-size:14px;text-decoration:none;white-space:nowrap"';
   const fila = (r, sub, botons) => '<div class="row" style="cursor:default"><div class="t"><div>' + esc(r.nom) + '</div><div class="sub">' + dia(r.ent) + ' · ' + esc(sub) + '</div></div>' + botons + '</div>';
   return '<div class="pvp" style="margin-bottom:14px">' +
@@ -2181,7 +2239,7 @@ function vista(k) {
     }).join('') + '</tr>';
   }).join('') + '</table></div>';
   const pd = os.filter(o => !o.dades.error).length;
-  return h + '<p class="mut">' + (pd ? '⏳ ' + pd + (pd === 1 ? ' canvi pendent' : ' canvis pendents') + ' d\'apuntar al full. Pot tardar uns cinc minuts' + (os.some(o => !o.dades.error && Date.now() - o.actualitzat > 20 * 60000) ? '. ⚠️ N\'hi ha un que ja tarda massa: mira si l\'script funciona' : '') : 'Igual que el full de comptabilitat') + (isNaN(q) ? '' : ' · ' + q.toLocaleString('ca', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) + '<br>Toca una cel·la per a canviar-la.</p>' +
+  return h + '<p class="mut">' + (pd ? '⏳ ' + pd + (pd === 1 ? ' canvi pendent' : ' canvis pendents') + ' d\'apuntar al full. Pot tardar uns cinc minuts' + (os.some(o => !o.dades.error && Date.now() - o.actualitzat > 20 * 60000) ? '. ⚠️ N\'hi ha un que ja tarda massa: mira si l\'script funciona' : '') : 'Igual que el full de comptabilitat') + (isNaN(q) ? '' : ' · ' + q.toLocaleString('ca', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) + (convidat() ? '' : '<br>Toca una cel·la per a canviar-la.') + '</p>' +
     (url ? '<a class="btn sec wide" style="display:block;text-align:center;text-decoration:none" href="' + esc(url) + '" target="_blank" rel="noopener">Obrir el full</a>' : '');
 }
 // Cases i Vehicles ensenyen només la fulla (Víc, 22/12/2026). Les fitxes ja no ixen enlloc, però les seues dades
@@ -2198,7 +2256,7 @@ const vistaAra = k => { const vs = vistes(k); return vs.find(x => x.id === ui.vi
 function vistaToca(ev, k) {
   const td = ev.target.closest('td[data-p]'); if (!td) return;
   const [f, c] = td.dataset.p.split(',').map(Number), v = vistaAra(k), files = vistaFiles(v), d = v.dades, cel = (files[f] || [])[c] || ['', -1], cf = Number((d.congelades || [])[0]) || 0;
-  const suma = (files[f] || []).some(x => x && /^(acumulat|total)$/i.test(x[0])), calc = suma || !!((d.estils || [])[cel[1]] || {}).x, cap = f < cf, o = ordreDe(v.text, f, c), nota = cel[4] || '';
+  const suma = (files[f] || []).some(x => x && /^(acumulat|total)$/i.test(x[0])), calc = suma || !!((d.estils || [])[cel[1]] || {}).x, cap = f < cf || !!convidat(), o = ordreDe(v.text, f, c), nota = cel[4] || '';
   vistaTanca(true); if (cap && !nota) return;
   ui.vsel = { k, f, c, tab: v.text }; td.classList.add('sel');
   // Títol: la capçalera de la columna, també quan està combinada.
@@ -2392,6 +2450,8 @@ function fxEsborra(id) {
 function edit(id) {
   const i = items[id]; if (!i) return header('No trobat', '') + '<div class="empty">Aquest element ja no existeix.</div>';
   if (REGALS_LL.includes(i.llista) && !esMeua(i.llista)) { go(secOf(i.llista)); return ''; }
+  if (!potEditar(i)) return !SIMPLE[i.llista] || !veig(i) || i.esborrat ? header('No trobat', '') + '<div class="empty">Aquest element ja no existeix.</div>'
+    : header(PRIVADES[secOf(i.llista)] || '', '') + '<h1 style="font-size:24px;margin:0 0 4px">' + esc(i.text) + '</h1><p class="mut">De ' + esc(ownerOf(i.llista)) + ((i.dades || {}).data ? ' · ' + fxData(i.dades.data) : '') + '. Només es pot llegir.</p>' + (i.notes ? '<div class="note">' + linkify(i.notes) + '</div>' : '');
   if (fitxesDe(i.llista)) return fitxaEdit(i);
   const c = SIMPLE[i.llista] || {};
   const isShop = !!SHOPS[i.llista];
@@ -2457,7 +2517,7 @@ function seccioOberta(ll) {
   const x = all('llistes').find(x => x.dades && x.dades.lid === ll);
   return x && OBERTES.includes(x.dades.grup) ? x.dades.grup : null;
 }
-function destins(i) { const sec = seccioOberta(i.llista); return sec ? llistesColor(sec).filter(x => x.lid !== i.llista) : []; }
+function destins(i) { if (convidat()) return []; const sec = seccioOberta(i.llista); return sec ? llistesColor(sec).filter(x => x.lid !== i.llista) : []; }
 function passarA(id, ll) {
   saveEdit(id, true);
   const i = items[id]; if (!destins(i).some(x => x.lid === ll)) return;
@@ -2516,7 +2576,8 @@ function config() {
     '<button class="btn wide" onclick="saveCfg()">Guardar i sincronitzar</button>' +
     '<p class="mut" style="margin-top:20px">' + Object.values(items).filter(i => !i.esborrat).length + ' elements en aquest mòbil · ' + Object.keys(pending).length + ' canvis pendents d\'enviar.</p>' +
     '<button class="btn sec wide" onclick="resync()">Tornar a baixar-ho tot</button>' +
-    (cfg.url ? '<button class="btn sec wide" onclick="copyLink()">Copiar l\'enllaç per connectar un altre aparell</button><p class="mut">Envia\'l només a qui ha de fer servir l\'app: porta la clau dins.</p>' : '') +
+    (joK() === 'vic' && cfg.url ? convidaHtml('virtudes') : '') +
+    (cfg.url && !convidat() ? (joK() === 'vic' ? '<h2>Un altre mòbil teu o de Vero</h2>' : '') + '<button class="btn sec wide" onclick="copyLink()">Copiar l\'enllaç per connectar un altre aparell</button><p class="mut">Envia\'l només a qui ha de fer servir l\'app: porta la clau dins.</p>' : '') +
     (senseMetges() ? '<button class="btn sec wide" onclick="go(\'privat\')">El meu Drive</button><p class="mut">Per a llegir tiquets i per a les despeses personals.</p>' : '');
 }
 function saveCfg() { cfg = { url: $('#c_url').value.trim(), key: $('#c_key').value.trim() }; LS.set('cfg', cfg); since = 0; persist(); sync().then(() => go('')); }
@@ -2533,7 +2594,7 @@ function render(keepFocus) {
   if (dragging) return;
   espaisCfg(); menusCfg(); llistesCfg();
   const r = location.hash.replace(/^#\/?/, '');
-  if (r !== lastRoute) { vistaTanca(true); ui.web = undefined; ui.q = ''; ui.grup = ''; ui.editing = false; ui.rbGrup = ui.rbText = ui.rbImport = ui.rbData = ui.rbNotes = ui.dp = ui.dpMes = ui.fc = ui.ll = ui.llCasa = undefined; lastRoute = r; window.scrollTo(0, 0); }
+  if (r !== lastRoute) { vistaTanca(true); ui.web = undefined; ui.q = ''; ui.grup = ''; ui.editing = false; ui.rbGrup = ui.rbText = ui.rbImport = ui.rbData = ui.rbNotes = ui.dp = ui.dpMes = ui.fc = ui.ll = ui.llCasa = ui.convit = undefined; lastRoute = r; window.scrollTo(0, 0); }
   if (r !== 'privat') pvTanca();
   if (r !== 'despeses' && r !== 'despesa/nova') dpNota = '';
   if (p0(r) !== 'personals') dppTanca();
@@ -2541,7 +2602,7 @@ function render(keepFocus) {
   if (!(r + '/').startsWith('meu/' + fp.clau + '/')) fpTanca();
   const p = r.split('/');
   let h;
-  if (!r) h = home();
+  if (!r || convidat() && !convidat().rutes.test(r)) h = home();
   else if (p[0] === 'compra' && !p[1]) h = shopJo() ? (go('compra/' + shopJo()), '') : compraQui();
   else if (p[0] === 'compra' && SHOPS[p[1]]) h = p[2] === 'passar' ? shopPassar(p[1]) : p[2] === 'afegir' ? shopAdd(p[1]) : p[2] === 't' && tendes().includes(decodeURIComponent(p[3] || '')) ? shopStore(p[1], decodeURIComponent(p[3])) : p[2] === 'llista' ? shopList(p[1]) : p[2] === 'tendes' ? shopTendes(p[1]) : p[2] === 'nova-tenda' ? novaTendaForm(p[1]) : shopMenu(p[1]);
   else if (p[0] === 'menu') h = menuMenu();
@@ -2573,20 +2634,32 @@ function render(keepFocus) {
   vistaFixa();
   if (keepFocus && id) { const e = document.getElementById(id); if (e) { e.focus(); try { e.setSelectionRange(pos, pos); } catch (x) {} } }
 }
-// Enllaç de connexió: #connecta?u=<adreça>&k=<clau> connecta l'aparell d'un sol clic
+// Enllaç de connexió: #connecta?u=<adreça>&k=<clau> connecta l'aparell d'un sol clic. El d'un convidat porta també
+// qui és (qui) i l'adreça i la clau del script privat (pu, pk). Torna false si l'enllaç no val.
+function connecta(text) {
+  const p = new URLSearchParams(text), v = k => (p.get(k) || '').trim(), u = v('u'), k = v('k'), qui = v('qui'), script = /^https:\/\/script\.google\.com\//;
+  if (!script.test(u) || !k) return false;
+  if (CONVIDATS[qui]) {
+    // Obert per error en un mòbil ja connectat, el deixaria sense les dades de qui el té.
+    if (cfg.key && cfg.key !== k && !confirm('Este enllaç és per al mòbil de ' + dpNom(qui) + '. Si continues, este mòbil passarà a ser el seu i deixaràs de vore el que hi tens ara. Vols continuar?')) return true;
+    if (cfg.key !== k) { Object.keys(localStorage).filter(x => x.startsWith('dt_')).forEach(x => localStorage.removeItem(x)); items = {}; pending = {}; rdIds = {}; }
+    LS.set('jo', qui); cvFulls = false;
+    if (script.test(v('pu')) && v('pk')) LS.set('privat', { url: v('pu'), key: v('pk'), fulls: fpLlista(), renda: false });
+  }
+  else if (convidat()) { localStorage.removeItem('dt_jo'); localStorage.removeItem('dt_privat'); } // era d'un convidat i ara es connecta amb l'enllaç general
+  cfg = { url: u, key: k }; LS.set('cfg', cfg); since = 0; persist(); return true;
+}
 function connectaDesDeEnllac() {
   const m = location.hash.match(/^#\/?connecta\?(.*)$/); if (!m) return;
-  const p = new URLSearchParams(m[1]); const u = (p.get('u') || '').trim(), k = (p.get('k') || '').trim();
-  if (/^https:\/\/script\.google\.com\//.test(u) && k) { cfg = { url: u, key: k }; LS.set('cfg', cfg); since = 0; persist(); }
   history.replaceState(null, '', location.pathname);
+  connecta(m[1]);
 }
 connectaDesDeEnllac();
 function enganxaEnllac() {
   const v = ($('#enllac').value || '').trim(); const i = v.indexOf('connecta?');
   if (i < 0) { alert('Això no sembla l\'enllaç de connexió.'); return; }
-  const p = new URLSearchParams(v.slice(i + 9)); const u = (p.get('u') || '').trim(), k = (p.get('k') || '').trim();
-  if (!/^https:\/\/script\.google\.com\//.test(u) || !k) { alert('L\'enllaç no està complet.'); return; }
-  cfg = { url: u, key: k }; LS.set('cfg', cfg); since = 0; persist(); render(); sync();
+  if (!connecta(v.slice(i + 9))) { alert('L\'enllaç no està complet.'); return; }
+  render(); sync();
 }
 window.addEventListener('hashchange', () => { if (/^#\/?connecta\?/.test(location.hash)) { connectaDesDeEnllac(); sync(); } render(); });
 render(); showStatus(); sync();
