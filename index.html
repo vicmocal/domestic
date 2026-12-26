@@ -2082,8 +2082,8 @@ function moCopia(b) {
   const t = moMissatge(); if (!t) return moEdita(true);
   (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => { const h = b.innerHTML; b.textContent = '✓ Copiat'; setTimeout(() => { b.innerHTML = h; }, 2000); }, () => { alert('No s\'ha pogut copiar sol. Ara t\'ix el text i el pots copiar tu.'); moEdita(true); });
 }
-// WhatsApp vol el número amb el prefix del país; els de 9 xifres són d'ací.
-const moWa = tel => { const n = String(tel).replace(/[^\d+]/g, '').replace(/^(\+|00)/, ''); return n.length < 9 ? '' : 'https://wa.me/' + (n.length === 9 ? '34' + n : n) + (moMissatge() ? '?text=' + encodeURIComponent(moMissatge()) : ''); };
+// WhatsApp vol el número amb el prefix del país; els de 9 xifres són d'ací. Amb «buit», la conversa s'obri sense el missatge tipus.
+const moWa = (tel, buit) => { const n = String(tel).replace(/[^\d+]/g, '').replace(/^(\+|00)/, ''); return n.length < 9 ? '' : 'https://wa.me/' + (n.length === 9 ? '34' + n : n) + (!buit && moMissatge() ? '?text=' + encodeURIComponent(moMissatge()) : ''); };
 function moMissatgeHtml(l, bt, fila) {
   const ed = fp.ui.missatge;
   return '<div style="display:flex;align-items:center;gap:8px"><b style="flex:1">✉️ Missatge sense enviar</b>' + (typeof ed === 'string' ? '' : '<button ' + bt + ' onclick="moCopia(this)" aria-label="Copiar el missatge" title="Copiar el missatge">' + MO_COPIA + '</button>' + (moMissatge() && !moDelFull() ? '<button ' + bt + ' onclick="moEdita(true)" aria-label="Canviar el missatge" title="Canviar el missatge">✏️</button>' : '')) + '</div>' +
@@ -2104,7 +2104,7 @@ function moFila(r, caps, valor) {
   const val = x => typeof x === 'number' ? String(x).replace('.', ',') : /^\d{4}-\d\d-\d\d$/.test(x) ? x.split('-').reverse().join('/') : x;
   const tel = String(r.tel).replace(/[^\d+]/g, '');
   return '<div class="row' + (r.cancel ? ' done' : '') + '" onclick="fp.ui.obert=Object.assign({},fp.ui.obert,{' + r.i + ':' + !ob + '});render()"><div class="t"><div>' + esc(r.nom) + '</div><div class="sub">' + esc(sub) + (r.cancel ? ' · cancel·lada' : '') + '</div></div>' + (r.cancel ? '' : '<b>' + (valor || moEur(r.net)) + '</b>') + '</div>' +
-    (ob ? '<div class="note">' + (tel.length > 8 ? '<a href="tel:' + tel + '">📞 Telefonar</a>\n' : '') + r.f.slice(0, 24).map((x, k) => x !== '' && x !== '-' && caps[k] ? '<span class="mut">' + esc(caps[k]) + ':</span> ' + esc(val(x)) : '').filter(Boolean).join('\n') + '</div>' : '');
+    (ob ? '<div class="note">' + (tel.length > 8 ? '<a href="tel:' + tel + '">📞 Telefonar</a><a style="margin-left:24px" href="' + esc(moWa(tel, true)) + '" target="_blank" rel="noopener">💬 WhatsApp</a>\n' : '') + r.f.slice(0, 24).map((x, k) => x !== '' && x !== '-' && caps[k] ? '<span class="mut">' + esc(caps[k]) + ':</span> ' + esc(val(x)) : '').filter(Boolean).join('\n') + '</div>' : '');
 }
 const MO_SUBS = { full: ['📄', 'Full'], entrades: ['📅', 'Pròximes entrades'], neteges: ['🧹', 'Neteges per pagar'], resum: ['📊', 'Resum'] };
 const MO_PESTANYA = 900001, MO_AMPLES = [40, 66, 70, 70, 34, 70, 60, 130, 84, 58, 62, 66, 62, 72, 54, 56, 46, 50, 40, 64, 62, 80, 74, 260, 20, 190, 60, 70];
