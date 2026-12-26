@@ -2043,14 +2043,15 @@ function moLlig(d) {
   });
 }
 // Avisos de les pròximes entrades: cridar si són 5 o més adults (l'apartament és xicotet) i missatge sense enviar (Missatge
-// que no és «Sí»). Tots dos es marquen amb «Fet» i es recorda en aquest mòbil, pel número de reserva (el missatge, a més, al full: moApunta); també val escriure
+// que no és «Sí»). Tots dos es marquen amb «Fet» i es recorda en aquest mòbil, pel número de reserva (i al full: moApunta); també val escriure
 // «cridat» a Revisar o «Sí» a Missatge. Per a l'inici es guarda només el nombre d'avisos, sense cap dada.
 const MO_ADULTS = 5;
 const moId = r => String(r.num || r.ent + '/' + r.eix);
+const moCridat = r => /cridat|cridada|trucat|trucada/.test(normT(String(r.rev))), moEnviat = r => normT(String(r.missatge)) === 'si';
 function moAvisos(rs, avui) {
   const fets = LS.get('mora_cridats', {}), enviats = LS.get('mora_enviats', {}), l = rs.filter(r => !r.cancel && r.ent >= avui).sort(moPerData);
-  const crida = l.filter(r => (Number(r.adults) || (r.adults === '' ? Number(r.pers) : 0)) >= MO_ADULTS && !fets[moId(r)] && !/cridat|cridada|trucat|trucada/.test(normT(String(r.rev))));
-  const missatge = l.filter(r => normT(String(r.missatge)) !== 'si' && !enviats[moId(r)]);
+  const crida = l.filter(r => (Number(r.adults) || (r.adults === '' ? Number(r.pers) : 0)) >= MO_ADULTS && !fets[moId(r)] && !moCridat(r));
+  const missatge = l.filter(r => !moEnviat(r) && !enviats[moId(r)]);
   return { crida, missatge, n: crida.length + missatge.length };
 }
 function moFet(llista, id) { // llista: 'mora_cridats' o 'mora_enviats'
@@ -2059,27 +2060,29 @@ function moFet(llista, id) { // llista: 'mora_cridats' o 'mora_enviats'
   Object.keys(fets).forEach(k => { if (!vius.has(k)) delete fets[k]; });
   if (fets[id]) delete fets[id]; else fets[id] = 1;
   LS.set(llista, fets); render();
-  if (llista === 'mora_enviats' && fets[id]) moApunta(rs.filter(r => moId(r) === id), true);
+  if (fets[id]) moApunta(rs.filter(r => moId(r) === id), llista, true);
 }
-// «Fet» en un missatge posa també «Sí» a la columna Missatge del full; només en el mòbil de l'amo. Si no pot (sense connexió, o
+// «Fet» posa també «Sí» a la columna Missatge del full, o «cridat» a Revisar; només en el mòbil de l'amo. Si no pot (sense connexió, o
 // el script encara és l'antic i no torna «escrit»), la marca es queda en el mòbil i es torna a provar en obrir Mora.
-async function moApunta(l, avisa) {
+async function moApunta(l, llista, avisa) {
   const c = fpFont('mora'), meu = fp; if (!c || convidat() || c.key !== (LS.get('privat', null) || {}).key) return;
-  let falten = 0;
+  const crida = llista === 'mora_cridats'; let falten = 0;
   for (const r of l) {
     let j = {};
-    try { j = await (await fetch(c.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key: c.key, accio: 'missatge', num: r.num, ent: r.ent, eix: r.eix }) })).json(); } catch (e) { }
+    try { j = await (await fetch(c.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ key: c.key, accio: crida ? 'cridat' : 'missatge', num: r.num, ent: r.ent, eix: r.eix }) })).json(); } catch (e) { }
     if (!j.escrit) { falten++; continue; }
-    const f = meu.d && meu.d.files[r.i + 1], k = meu.d ? meu.d.files[0].findIndex(x => normT(String(x)).startsWith('missatge')) : -1;
-    if (f && k >= 0) f[k] = 'Sí';
-    const e = LS.get('mora_enviats', {}); delete e[moId(r)]; LS.set('mora_enviats', e);
+    const f = meu.d && meu.d.files[r.i + 1], k = meu.d ? meu.d.files[0].findIndex(x => normT(String(x)).startsWith(crida ? 'revisar' : 'missatge')) : -1;
+    if (f && k >= 0) f[k] = crida ? (f[k] === '' ? '' : f[k] + ' · ') + 'cridat' : 'Sí';
+    const e = LS.get(llista, {}); delete e[moId(r)]; LS.set(llista, e);
   }
-  if (avisa) meu.ui.nota = falten ? 'Marcat ací, però encara no a l\'Excel. Es tornarà a provar quan òbrigues Mora.' : 'Apuntat a l\'Excel: missatge enviat.';
+  if (avisa) meu.ui.nota = falten ? 'Marcat ací, però encara no a l\'Excel. Es tornarà a provar quan òbrigues Mora.' : 'Apuntat a l\'Excel: ' + (crida ? 'cridat.' : 'missatge enviat.');
   if (fp === meu) render();
 }
-function moPendents() { // en obrir Mora: els «Fet» que no van arribar a l'Excel
-  const rs = fp.d && moLlig(fp.d), e = LS.get('mora_enviats', {}), avui = pvISO(new Date()); if (!rs) return;
-  const l = rs.filter(r => !r.cancel && r.ent >= avui && e[moId(r)] && normT(String(r.missatge)) !== 'si'); if (l.length) moApunta(l);
+async function moPendents() { // en obrir Mora: els «Fet» que no van arribar a l'Excel
+  const rs = fp.d && moLlig(fp.d), avui = pvISO(new Date()); if (!rs) return;
+  const falten = (llista, fet) => { const e = LS.get(llista, {}); return rs.filter(r => !r.cancel && r.ent >= avui && e[moId(r)] && !fet(r)); };
+  const m = falten('mora_enviats', moEnviat), c = falten('mora_cridats', moCridat);
+  if (m.length) await moApunta(m, 'mora_enviats'); if (c.length) await moApunta(c, 'mora_cridats');
 }
 // El missatge tipus per als clients: el de la cel·la de davall del títol «Missatge per als clients» del full, si hi és; si no,
 // el que la persona apega una vegada i es guarda només en aquest aparell. Al codi no pot anar, que és públic.
