@@ -1,4 +1,4 @@
-const V = 'domestic-v1798301624-mora-missatge';
+const V = 'domestic-v1798301728-mora-fet';
 const SHELL = ['./', 'index.html', 'manifest.json', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 // Baixa sempre del servidor (no de la memòria cau del navegador) per a tindre l'última versió.
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' }))))); self.skipWaiting(); });
