@@ -2130,7 +2130,7 @@ function moFulla(files) {
   const ple = v => String(v == null ? '' : v).trim() !== '', nc = files.reduce((m, f) => f.reduce((a, v, j) => ple(v) ? Math.max(a, j + 1) : a, m), 0), url = fpUrl(MO_PESTANYA);
   if (!nc) return '<div class="empty">El full està buit.</div>';
   const cap = files[0].map(x => normT(String(x))), rev = cap.findIndex(x => x.startsWith('revisar')), fi = rev < 0 ? nc : rev; // de Revisar cap a la dreta no hi ha ratlles
-  const text = (v, j) => !ple(v) ? '' : typeof v === 'number' ? (j > fi && v < 1 ? (v * 100).toFixed(1).replace('.', ',') + '%' : (j === fi - 1 ? v.toFixed(2) : String(Math.round(v * 100) / 100)).replace('.', ',')) : /^\d{4}-\d\d-\d\d$/.test(v) ? v.split('-').map(Number).reverse().map((x, i) => i === 1 ? String(x).padStart(2, '0') : x).join('/') : String(v);
+  const text = (v, j) => !ple(v) ? '' : typeof v === 'number' ? (j > fi && v < 1 ? (v * 100).toFixed(1).replace('.', ',') + '%' : (j === fi - 1 ? v.toFixed(2) : String(Math.round(v * 100) / 100)).replace('.', ',')) : /^\d{4}-\d\d-\d\d$/.test(v) ? v.split('-').map(Number).reverse().map((x, i) => i === 1 ? String(x).padStart(2, '0') : x).join('/') : String(v).replace(/\n[\s\S]*/, ' …'); // d'un text llarg, només la primera línia
   const amp = Array.from({ length: nc }, (_, j) => MO_AMPLES[j] || 70);
   if (!fp.ui.vist) { fp.ui.vist = true; vistaLloc = { r: location.hash, x: 0, y: 1e6 }; } // la primera vegada, a les últimes reserves
   return '<div class="full" data-cf="1"><table style="width:' + amp.reduce((a, b) => a + b, 0) + 'px"><colgroup>' + amp.map(a => '<col style="width:' + a + 'px">').join('') + '</colgroup>' + files.map((f, i) => '<tr>' + amp.map((_, j) => {
