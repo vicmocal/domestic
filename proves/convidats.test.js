@@ -71,12 +71,16 @@ assert.deepEqual(B.post({ key: 'general', accio: 'despeses' }).despeses.map(x =>
 assert.deepEqual(B.creats.map(b => b.nom), ['Despeses personals (DomesTIC)', 'Despeses personals de Virtudes (DomesTIC)']);
 assert.equal(B.post({ key: 'mala' }).error, 'clau');
 // «Fet» en un missatge de Mora: només l'amo, només eixa casella, i res si la reserva no és clara.
-const mora = [['Data entrada', 'Data eixida', 'Missatge', 'Núm. reserva'], [new Date('2099-01-01T12:00'), new Date('2099-01-03T12:00'), 'NO', 55], [new Date('2099-01-08T12:00'), new Date('2099-01-09T12:00'), '', ''], [new Date('2099-02-01T12:00'), new Date('2099-02-03T12:00'), 'NO', 7], [new Date('2099-02-01T12:00'), new Date('2099-02-03T12:00'), 'NO', 7]], escrits = [];
+const mora = [['Data entrada', 'Data eixida', 'Missatge', 'Núm. reserva', 'Revisar'], [new Date('2099-01-01T12:00'), new Date('2099-01-03T12:00'), 'NO', 55, 'Nova'], [new Date('2099-01-08T12:00'), new Date('2099-01-09T12:00'), '', '', ''], [new Date('2099-02-01T12:00'), new Date('2099-02-03T12:00'), 'NO', 7], [new Date('2099-02-01T12:00'), new Date('2099-02-03T12:00'), 'NO', 7]], escrits = [];
 B.ctx.SpreadsheetApp.openById = () => ({ getSpreadsheetTimeZone: () => 'Europe/Madrid', getSheetByName: () => ({ getDataRange: () => ({ getValues: () => mora }), getRange: (f, c) => ({ setValue: v => { escrits.push([f, c, v]); mora[f - 1][c - 1] = v; } }) }) });
 const fet = (key, num, ent, eix) => B.post({ key, accio: 'missatge', num, ent, eix }), ok = { ok: true, escrit: true };
 for (const k of [k2, k3]) assert.equal(fet(k, 55, '2099-01-01', '2099-01-03').error, 'permis');
 assert.equal(fet('general', 7, '2099-02-01', '2099-02-03').error, 'reserva'); assert.equal(fet('general', 55, '2099-01-01', '2099-01-04').error, 'reserva'); assert.equal(fet('general').error, 'reserva');
 assert.deepEqual(escrits, []);
 assert.deepEqual(fet('general', 55, '2099-01-01', '2099-01-03'), ok); assert.deepEqual(fet('general', 55, '2099-01-01', '2099-01-03'), ok); assert.deepEqual(fet('general', '', '2099-01-08', '2099-01-09'), ok);
-assert.deepEqual(escrits, [[2, 3, 'Sí'], [3, 3, 'Sí']]);
+assert.deepEqual(escrits, [[2, 3, 'Sí'], [3, 3, 'Sí']]); escrits.length = 0;
+const crida = (key, num, ent, eix) => B.post({ key, accio: 'cridat', num, ent, eix });
+for (const k of [k2, k3]) assert.equal(crida(k, 55, '2099-01-01', '2099-01-03').error, 'permis');
+for (let i = 0; i < 2; i++) { assert.deepEqual(crida('general', 55, '2099-01-01', '2099-01-03'), ok); assert.deepEqual(crida('general', '', '2099-01-08', '2099-01-09'), ok); }
+assert.deepEqual(escrits, [[2, 5, 'Nova · cridat'], [3, 5, 'cridat']]);
 console.log('Tot bé');

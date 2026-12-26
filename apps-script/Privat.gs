@@ -151,9 +151,10 @@ function pestanya_(clau) {
   return { ok: true, files: files };
 }
 
-// L'única escriptura als FULLS: «Sí» a la columna Missatge d'una reserva de Mora, quan l'amo marca «Fet» a l'app.
+// L'única escriptura als FULLS, quan l'amo marca «Fet» a l'app en una reserva de Mora: «Sí» a la columna Missatge, o
+// «cridat» darrere del que ja hi haja a Revisar.
 // La reserva es busca pel número i les dates; si no n'hi ha exactament una, no toca res.
-function missatgeEnviat_(cos) {
+function moraFet_(cos) {
   var f = FULLS.filter(function (x) { return x.clau === 'mora'; })[0];
   if (!f) return { ok: false, error: 'full' };
   var pany = LockService.getScriptLock();
@@ -162,14 +163,15 @@ function missatgeEnviat_(cos) {
     var llibre = SpreadsheetApp.openById(id_(f.llibre)), zona = llibre.getSpreadsheetTimeZone(), sh = llibre.getSheetByName(f.pestanya);
     var files = sh.getDataRange().getValues(), net = function (v) { return String(v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); };
     var cap = files[0].map(net), col = function (n) { for (var i = 0; i < cap.length; i++) if (cap[i].indexOf(n) === 0) return i; return -1; };
-    var cE = col('data entrada'), cX = col('data eixida'), cN = col('num. reserva'), cM = col('missatge');
+    var cE = col('data entrada'), cX = col('data eixida'), cN = col('num. reserva'), cM = col(cos.accio === 'cridat' ? 'revisar' : 'missatge');
     if (cE < 0 || cX < 0 || cN < 0 || cM < 0) return { ok: false, error: 'columnes' };
     var dia = function (v) { return v instanceof Date ? Utilities.formatDate(v, zona, 'yyyy-MM-dd') : String(v); }, bones = [];
     for (var i = 1; i < files.length; i++) {
       if (cos.ent && dia(files[i][cE]) === cos.ent && dia(files[i][cX]) === cos.eix && String(files[i][cN]) === String(cos.num)) bones.push(i);
     }
     if (bones.length !== 1) return { ok: false, error: 'reserva' };
-    if (net(files[bones[0]][cM]) !== 'si') { sh.getRange(bones[0] + 1, cM + 1).setValue('Sí'); SpreadsheetApp.flush(); }
+    var ara = files[bones[0]][cM], nou = cos.accio !== 'cridat' ? (net(ara) === 'si' ? '' : 'Sí') : /cridat|cridada|trucat|trucada/.test(net(ara)) ? '' : (ara === '' ? '' : ara + ' · ') + 'cridat';
+    if (nou) { sh.getRange(bones[0] + 1, cM + 1).setValue(nou); SpreadsheetApp.flush(); }
     return { ok: true, escrit: true };
   } finally { pany.releaseLock(); }
 }
@@ -361,7 +363,7 @@ function doPost(e) {
     if (CONVIDAT) return resposta_(convidatFa_(cos));
     if (cos.accio === 'convida') return resposta_(CONVIDATS.hasOwnProperty(cos.qui) ? { ok: true, convidat: cos.qui, clau: clauDe_(cos.qui, true) } : { ok: false, error: 'convidat' });
     if (cos.accio === 'full') return resposta_(pestanya_(cos.clau));
-    if (cos.accio === 'missatge') return resposta_(missatgeEnviat_(cos));
+    if (cos.accio === 'missatge' || cos.accio === 'cridat') return resposta_(moraFet_(cos));
     if (cos.accio === 'llig') return resposta_(llig_(cos));
     if (cos.accio === 'guarda') return resposta_(guarda_(cos));
     if (cos.accio === 'despeses') return resposta_(despeses_(cos.canvis));
