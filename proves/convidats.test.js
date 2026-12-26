@@ -19,7 +19,7 @@ function carrega(fitxer, canvia) {
       create(nom) { const sh = full(), b = { nom, getId: () => nom, getUrl: () => 'https://docs.google.com/x', setSpreadsheetTimeZone() {}, getSpreadsheetTimeZone: () => 'Europe/Madrid', getSheets: () => [sh], getSheetByName: x => x === 'Despeses' ? sh : null, sh }; sh.getParent = () => b; creats.push(b); return b; },
       openById: id => creats.find(b => b.nom === id) || { getSpreadsheetTimeZone: () => 'Europe/Madrid', getSheetByName: p => ({ getDataRange: () => ({ getValues: () => [[p, 1]] }) }) } } };
   vm.createContext(ctx); vm.runInContext(canvia(fs.readFileSync(path.join(__dirname, '../apps-script', fitxer), 'utf8')), ctx);
-  return { props, items, creats, post: cos => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(cos) } }).t) };
+  return { ctx, props, items, creats, post: cos => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(cos) } }).t) };
 }
 let t = 1; const it = (id, llista, dades, mes) => Object.assign({ id, llista, text: id, dades: dades || {}, actualitzat: ++t }, mes);
 
@@ -70,4 +70,13 @@ assert.deepEqual(seues.despeses.map(x => x.id), ['devirtudes']); assert.equal(se
 assert.deepEqual(B.post({ key: 'general', accio: 'despeses' }).despeses.map(x => x.id), ['devicvic']);
 assert.deepEqual(B.creats.map(b => b.nom), ['Despeses personals (DomesTIC)', 'Despeses personals de Virtudes (DomesTIC)']);
 assert.equal(B.post({ key: 'mala' }).error, 'clau');
+// «Fet» en un missatge de Mora: només l'amo, només eixa casella, i res si la reserva no és clara.
+const mora = [['Data entrada', 'Data eixida', 'Missatge', 'Núm. reserva'], [new Date('2099-01-01T12:00'), new Date('2099-01-03T12:00'), 'NO', 55], [new Date('2099-01-08T12:00'), new Date('2099-01-09T12:00'), '', ''], [new Date('2099-02-01T12:00'), new Date('2099-02-03T12:00'), 'NO', 7], [new Date('2099-02-01T12:00'), new Date('2099-02-03T12:00'), 'NO', 7]], escrits = [];
+B.ctx.SpreadsheetApp.openById = () => ({ getSpreadsheetTimeZone: () => 'Europe/Madrid', getSheetByName: () => ({ getDataRange: () => ({ getValues: () => mora }), getRange: (f, c) => ({ setValue: v => { escrits.push([f, c, v]); mora[f - 1][c - 1] = v; } }) }) });
+const fet = (key, num, ent, eix) => B.post({ key, accio: 'missatge', num, ent, eix }), ok = { ok: true, escrit: true };
+for (const k of [k2, k3]) assert.equal(fet(k, 55, '2099-01-01', '2099-01-03').error, 'permis');
+assert.equal(fet('general', 7, '2099-02-01', '2099-02-03').error, 'reserva'); assert.equal(fet('general', 55, '2099-01-01', '2099-01-04').error, 'reserva'); assert.equal(fet('general').error, 'reserva');
+assert.deepEqual(escrits, []);
+assert.deepEqual(fet('general', 55, '2099-01-01', '2099-01-03'), ok); assert.deepEqual(fet('general', 55, '2099-01-01', '2099-01-03'), ok); assert.deepEqual(fet('general', '', '2099-01-08', '2099-01-09'), ok);
+assert.deepEqual(escrits, [[2, 3, 'Sí'], [3, 3, 'Sí']]);
 console.log('Tot bé');
