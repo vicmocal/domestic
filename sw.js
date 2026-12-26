@@ -1,4 +1,4 @@
-const V = 'domestic-v1798303040-mora-whatsapp';
+const V = 'domestic-v1798303694-mora-fet-excel';
 const SHELL = ['./', 'index.html', 'manifest.json', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 // Baixa sempre del servidor (no de la memòria cau del navegador) per a tindre l'última versió.
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' }))))); self.skipWaiting(); });
