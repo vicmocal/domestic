@@ -994,13 +994,20 @@ function llLleva() {
 function llDesfa(k) { const i = items['ll-' + llCasa() + '-' + k]; if (!i) return; llPosa(k, i.dades.abans || '', ''); persist(); render(); later(); }
 
 // ---------- Piscina ----------
-// Manteniment de la piscina del Poblet: cada cosa s'ha de revisar cada PI_DIES dies.
+// Manteniment de la piscina del Poblet: cada cosa té la seua freqüència, en dies, segons el mes (1-12) en què estem.
 // Items de la llista 'piscina' amb id fix 'pi-<clau>'; es creen la primera vegada que es marquen.
 // dades = { data: última revisió, abans: la d'abans, per a desfer }. Sense data, també toca.
-const PI_DIES = 10;
-const PI_COSES = [['clor', 'Revisar el clor'], ['filtres', 'Revisar els filtres']];
+const pi10 = () => 10;
+const PI_COSES = [['clor', 'Revisar el clor', pi10, 'Cada 10 dies'], ['filtres', 'Revisar els filtres', pi10, 'Cada 10 dies'],
+  ['nivells', 'Revisar nivells de clor i pH', mes => mes >= 5 && mes <= 9 ? 7 : 30, 'Cada 7 dies de maig a setembre, cada 30 la resta']];
 const piData = k => { const i = items['pi-' + k]; return i && !i.esborrat && i.dades && i.dades.data || ''; };
-const piToca = () => PI_COSES.filter(([k]) => { const d = piData(k); return !d || llFa(d) >= PI_DIES; });
+// Primer dia que torna a tocar: compta la freqüència del mes d'eixe dia, així el canvi de temporada val des del dia 1.
+function piProxima(d, cada) {
+  const x = new Date(d + 'T12:00');
+  for (let n = 1; ; n++) { x.setDate(x.getDate() + 1); if (n >= cada(x.getMonth() + 1)) return fxISO(x); }
+}
+const piTard = ([k, , cada]) => { const d = piData(k); return !d || fxDies(piProxima(d, cada)) <= 0; };
+const piToca = () => PI_COSES.filter(piTard);
 const piUltima = d => d ? 'Última vegada: ' + fxData(d) + ' · ' + llFaTxt(llFa(d)) : 'Encara sense data';
 function piBombolla() { const n = piToca().length; return n ? bombolla(n, fxColor(-1), 'Toca revisar la piscina') : ''; }
 // L'avís va a les Tasques de qui porta el Poblet (Víc). Com el dels llençols, es calcula i no es guarda.
@@ -1012,11 +1019,10 @@ function piTasca(l) {
 }
 const avisosTasques = l => [llTasca(l), piTasca(l)].filter(Boolean);
 function piscina() {
-  return header('Piscina', '') + '<p class="mut">Cada ' + PI_DIES + ' dies. Quan ho faces, marca-ho i s\'apunta la data de hui.</p>' + PI_COSES.map(([k, nom]) => {
-    const d = piData(k), hui = d && llFa(d) <= 0, toca = !d || llFa(d) >= PI_DIES;
-    const seg = d ? new Date(d + 'T12:00') : null; if (seg) seg.setDate(seg.getDate() + PI_DIES);
-    return '<div class="row ' + (hui ? 'on' : '') + '"' + (hui ? '' : ' onclick="piFet(\'' + k + '\')"') + '><div class="chk">' + (hui ? '✓' : '') + '</div><div class="t"><div>' + esc(nom) + '</div><div class="sub">' + piUltima(d) + '</div>' +
-      '<div class="sub' + (toca ? ' neg' : '') + '">' + (toca ? 'Toca revisar' : 'Pròxima: ' + fxData(fxISO(seg))) + '</div></div>' +
+  return header('Piscina', '') + '<p class="mut">Quan ho faces, marca-ho i s\'apunta la data de hui.</p>' + PI_COSES.map(c => {
+    const [k, nom, cada, freq] = c, d = piData(k), hui = d && llFa(d) <= 0, toca = piTard(c);
+    return '<div class="row ' + (hui ? 'on' : '') + '"' + (hui ? '' : ' onclick="piFet(\'' + k + '\')"') + '><div class="chk">' + (hui ? '✓' : '') + '</div><div class="t"><div>' + esc(nom) + '</div><div class="sub">' + freq + '</div><div class="sub">' + piUltima(d) + '</div>' +
+      '<div class="sub' + (toca ? ' neg' : '') + '">' + (toca ? 'Toca revisar' : 'Pròxima: ' + fxData(piProxima(d, cada))) + '</div></div>' +
       (hui ? '<button class="btn sec" style="padding:8px 12px;font-size:14px" onclick="piDesfa(\'' + k + '\')">Desfer</button>' : '') + '</div>';
   }).join('');
 }
