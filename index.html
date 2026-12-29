@@ -997,9 +997,9 @@ function llDesfa(k) { const i = items['ll-' + llCasa() + '-' + k]; if (!i) retur
 // Manteniment de la piscina del Poblet: cada cosa té la seua freqüència, en dies, segons el mes (1-12) en què estem.
 // Items de la llista 'piscina' amb id fix 'pi-<clau>'; es creen la primera vegada que es marquen.
 // dades = { data: última revisió, abans: la d'abans, per a desfer }. Sense data, també toca.
-const pi10 = () => 10;
+const pi10 = () => 10, piTemporada = mes => mes >= 5 && mes <= 9 ? 7 : 30, PI_TEMPORADA = 'Cada 7 dies de maig a setembre, cada 30 la resta';
 const PI_COSES = [['clor', 'Revisar el clor', pi10, 'Cada 10 dies'], ['filtres', 'Revisar els filtres', pi10, 'Cada 10 dies'],
-  ['nivells', 'Revisar nivells de clor i pH', mes => mes >= 5 && mes <= 9 ? 7 : 30, 'Cada 7 dies de maig a setembre, cada 30 la resta']];
+  ['nivells', 'Revisar nivells de clor i pH', piTemporada, PI_TEMPORADA], ['fons', 'Fons piscina', piTemporada, PI_TEMPORADA]];
 const piData = k => { const i = items['pi-' + k]; return i && !i.esborrat && i.dades && i.dades.data || ''; };
 // Primer dia que torna a tocar: compta la freqüència del mes d'eixe dia, així el canvi de temporada val des del dia 1.
 function piProxima(d, cada) {
