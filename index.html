@@ -290,7 +290,7 @@ function periodiques(hui) {
 // i només els deixen canviar la seua compra, les seues Tasques i Converses i les seues despeses personals. Ací només
 // es trien els botons i les pantalles. La resta (fulles, Mora, CB i el que els compartixen) és de només lectura.
 const CONVIDATS = {
-  virtudes: { rutes: /^$|^compra$|^compra\/fonteta|^personals|^(tasques|converses)$|^l\/(tasques|converses)-virtudes$|^edit\/|^f\/(cases|vehicles)$|^meu\/(mora|cb)(\/|$)|^config$/ }
+  virtudes: { rutes: /^$|^compra$|^compra\/fonteta|^personals|^analisi$|^(tasques|converses)$|^l\/(tasques|converses)-virtudes$|^edit\/|^f\/(cases|vehicles)$|^meu\/(mora|cb)(\/|$)|^config$/ }
 };
 const convidat = () => CONVIDATS[joK()] || null;
 const potEditar = i => !convidat() || i.llista === shopJo() || i.llista === 'tendes' || esMeua(i.llista);
@@ -1233,7 +1233,7 @@ const dpCatCamp = (f, dis) => '<label for="d_cat">Categoria</label><select id="d
 let an = { any: false, mes: '', jo: false, cat: '' };
 // Fora les que tenen tipus: els pagaments i el saldo de partida ('inici') no són gastos.
 function anFiles() { // { text, cent, data, cat, paga, ruta }: les compartides senceres, o la meua part i les meues personals
-  const jo = dpJo(), f = all('despeses').filter(i => dpValida(i) && !i.dades.tipus).map(i => ({ id: i.id, text: i.text, cent: an.jo ? dpParts(i.dades)[jo] || 0 : i.dades.import, data: i.dades.data, cat: dpCat(i.text, i.dades.cat, i.dades.paga, i.dades.compra), paga: i.dades.paga, dades: i.dades, ruta: 'despesa/' + i.id }));
+  const jo = joK(), f = (convidat() ? [] : all('despeses')).filter(i => dpValida(i) && !i.dades.tipus).map(i => ({ id: i.id, text: i.text, cent: an.jo ? dpParts(i.dades)[jo] || 0 : i.dades.import, data: i.dades.data, cat: dpCat(i.text, i.dades.cat, i.dades.paga, i.dades.compra), paga: i.dades.paga, dades: i.dades, ruta: 'despesa/' + i.id }));
   if (an.jo && dpp.d) dpp.d.files.forEach(x => f.push({ id: x.id, text: x.text || x.cat || 'Sense nom', cent: dppCent(x), data: String(x.data), cat: dpCat(x.text, x.cat, jo), paga: jo, ruta: 'personals/' + x.id, meua: true }));
   return f.filter(x => x.cent > 0);
 }
@@ -1241,17 +1241,24 @@ const anSuma = v => v.reduce((s, x) => s + x.cent, 0);
 const anGrups = (v, f) => [...groupBy(v, f)].map(([k, x]) => ({ k, v: x, n: anSuma(x) })).sort((a, b) => b.n - a.n);
 function anMou(n) { const d = new Date(an.mes + '-15T12:00'); d.setMonth(d.getMonth() + n * (an.any ? 12 : 1)); const m = fxISO(d).slice(0, 7), ara = fxISO(new Date()).slice(0, 7); an.mes = m > ara ? ara : m; an.cat = ''; render(); }
 function anPosa(k, v) { an[k] = v; if (k !== 'cat') an.cat = ''; render(); }
-function anClassifica(id, cat) { const i = items[id]; if (!i || !cat) return; i.dades = Object.assign({}, i.dades, { cat }); save(i); }
+function anClassifica(id, cat) {
+  const i = items[id], x = !i && dpp.d && dpp.d.files.find(f => f.id === id); if (!cat) return;
+  if (i) { i.dades = Object.assign({}, i.dades, { cat }); save(i); return; }
+  if (!x) return;
+  const meu = dpp; x.cat = cat; render(); // personal: es guarda en el seu full
+  dppCrida([{ id, data: x.data, import: x.import, text: x.text, cat }]).then(d => { meu.d = d; }, e => { x.cat = ''; alert('No s\'ha pogut guardar: ' + e.message); }).then(() => { if (dpp === meu && !meu.f) render(); });
+}
 const anBarra = (nom, n, max, sub, clic, obert) => '<div class="anb"' + (clic ? ' role="button" tabindex="0"' + (obert === undefined ? '' : ' aria-expanded="' + obert + '"') + ' onclick="' + clic + '"' : '') + '><div><span>' + esc(nom) + (clic ? ' <i>' + (obert ? '⌄' : '›') + '</i>' : '') + '</span><b>' + dpEur(n) + '</b></div><div class="anr"><i style="width:' + Math.max(1, Math.round(n / max * 100)) + '%"></i></div>' + (sub ? '<div class="sub">' + esc(sub) + '</div>' : '') + '</div>';
 function analisi() {
-  const cap = header('Anàlisi', 'despeses'), jo = dpJo(), hui = fxISO(new Date()), ara = hui.slice(0, 7), mes = an.mes = an.mes || ara; if (!jo) return despeses();
+  const sola = convidat(), cap = header('Anàlisi', sola ? 'personals' : 'despeses'), jo = sola ? joK() : dpJo(), hui = fxISO(new Date()), ara = hui.slice(0, 7), mes = an.mes = an.mes || ara; if (!jo) return despeses();
+  if (sola) an.jo = true; // només té despeses personals
   const privat = !!LS.get('privat', null);
   if (an.jo && privat && !dpp.d && !dpp.msg && !dpp.treballant) setTimeout(() => { if (location.hash === '#analisi' && !dpp.d) dppObri(); });
   const clau = an.any ? mes.slice(0, 4) : mes, totes = anFiles(), v = totes.filter(x => x.data.startsWith(clau)), tot = anSuma(v), primer = totes.map(x => x.data).sort()[0] || hui;
   const nom = an.any ? clau : dppNomMes(mes), ultim = clau >= ara.slice(0, clau.length);
-  let h = cap + '<div class="tabs"><button class="' + (an.jo ? '' : 'act') + '" onclick="anPosa(\'jo\',false)">Els dos</button><button class="' + (an.jo ? 'act' : '') + '" onclick="anPosa(\'jo\',true)">Només jo</button><span style="flex:1"></span><button class="' + (an.any ? '' : 'act') + '" onclick="anPosa(\'any\',false)">Mes</button><button class="' + (an.any ? 'act' : '') + '" onclick="anPosa(\'any\',true)">Any</button></div>' +
-    '<div class="dps"><div style="display:flex;align-items:center;justify-content:space-between"><button class="icon" onclick="anMou(-1)" aria-label="Anterior">‹</button><span>' + esc(nom) + '</span><button class="icon" onclick="anMou(1)" aria-label="Següent"' + (ultim ? ' style="visibility:hidden"' : '') + '>›</button></div><b>' + dpEur(tot) + '</b><span class="mut">' + (an.jo ? 'La teua part de les compartides' + (privat ? ' més les teues personals' : '') : 'Tot el que heu apuntat en compartides') + '</span></div>';
-  if (an.jo && privat && !dpp.d) h += '<p class="mut">' + (dpp.msg ? 'Falten les personals: ' + esc(dpp.msg) : 'Afegint les teues personals…') + '</p>';
+  let h = cap + '<div class="tabs">' + (sola ? '' : '<button class="' + (an.jo ? '' : 'act') + '" onclick="anPosa(\'jo\',false)">Els dos</button><button class="' + (an.jo ? 'act' : '') + '" onclick="anPosa(\'jo\',true)">Només jo</button>') + '<span style="flex:1"></span><button class="' + (an.any ? '' : 'act') + '" onclick="anPosa(\'any\',false)">Mes</button><button class="' + (an.any ? 'act' : '') + '" onclick="anPosa(\'any\',true)">Any</button></div>' +
+    '<div class="dps"><div style="display:flex;align-items:center;justify-content:space-between"><button class="icon" onclick="anMou(-1)" aria-label="Anterior">‹</button><span>' + esc(nom) + '</span><button class="icon" onclick="anMou(1)" aria-label="Següent"' + (ultim ? ' style="visibility:hidden"' : '') + '>›</button></div><b>' + dpEur(tot) + '</b><span class="mut">' + (sola ? 'Les teues despeses' : an.jo ? 'La teua part de les compartides' + (privat ? ' més les teues personals' : '') : 'Tot el que heu apuntat en compartides') + '</span></div>';
+  if (an.jo && privat && !dpp.d) h += '<p class="mut">' + (dpp.msg ? 'Falten les personals: ' + esc(dpp.msg) : 'Afegint les teues personals…') + '</p>' + (dpp.msg ? '<button class="btn sec wide" onclick="dppObri()">Tornar-ho a provar</button>' : '');
   if (!v.length) return h + '<div class="empty">No hi ha cap despesa en este ' + (an.any ? 'any' : 'mes') + '.</div>';
   const cats = anGrups(v, x => x.cat), sense = cats.find(c => !c.k), bones = cats.filter(c => c.k), pc = n => { const p = Math.round(n / tot * 100); return (p || 'menys d\'1') + ' %'; }, frases = [];
   if (bones.length && (!sense || bones[0].n >= sense.n)) frases.push('On més es gasta: ' + bones[0].k + ', ' + pc(bones[0].n) + ' del total.');
@@ -1266,7 +1273,7 @@ function analisi() {
   }
   h += frases.map(f => '<p style="margin:6px 2px">' + esc(f) + '</p>').join('');
   const fila = x => '<div class="row" data-r="' + esc(x.ruta) + '" onclick="go(this.dataset.r)"><div class="t"><div>' + esc(x.text) + '</div><div class="sub">' + esc(fxData(x.data)) + '</div></div><b>' + dpEur(x.cent) + '</b></div>';
-  if (sense) h += '<h2>Sense categoria · ' + dpEur(sense.n) + '</h2><p class="mut" style="margin-top:0">Digues de què són i se\'n recordarà.</p>' + sense.v.map(x => x.meua ? fila(x) : '<div class="row"><div class="t"><div>' + esc(x.text) + '</div><div class="sub">' + esc(fxData(x.data)) + ' · ' + dpEur(x.cent) + '</div></div><select class="ans" aria-label="Categoria de ' + esc(x.text) + '" data-id="' + esc(x.id) + '" onchange="anClassifica(this.dataset.id,this.value)">' + dpOpcions('') + '</select></div>').join('');
+  if (sense) h += '<h2>Sense categoria · ' + dpEur(sense.n) + '</h2><p class="mut" style="margin-top:0">Digues de què són i se\'n recordarà.</p>' + sense.v.map(x => '<div class="row"><div class="t"><div>' + esc(x.text) + '</div><div class="sub">' + esc(fxData(x.data)) + ' · ' + dpEur(x.cent) + '</div></div><select class="ans" aria-label="Categoria de ' + esc(x.text) + '" data-id="' + esc(x.id) + '" onchange="anClassifica(this.dataset.id,this.value)">' + dpOpcions('') + '</select></div>').join('');
   if (bones.length) h += '<h2>En què</h2>' + bones.map((c, i) => anBarra(c.k, c.n, bones[0].n, pc(c.n) + ' · ' + c.v.length + (c.v.length > 1 ? ' despeses' : ' despesa'), 'anPosa(\'cat\',' + (an.cat === c.k ? '\'\'' : '\'' + esc(c.k).replace(/'|&#39;/g, '\\&#39;') + '\'') + ')', an.cat === c.k) + (an.cat === c.k ? '<div class="anl">' + c.v.slice().sort((a, b) => b.cent - a.cent).map(fila).join('') + '</div>' : '')).join('');
   const llocs = anGrups(v, x => normT(x.text)).slice(0, 5);
   if (new Set(v.map(x => normT(x.text))).size > 2) h += '<h2>On més</h2>' + llocs.map(c => anBarra(c.v[0].text, c.n, llocs[0].n, c.v.length > 1 ? c.v.length + ' vegades' : '')).join('');
