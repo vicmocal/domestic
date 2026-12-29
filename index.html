@@ -618,11 +618,11 @@ function fcGuarda() {
   if (f.tipus === 'ind') {
     if (!fcPrivadaActiva()) { alert('La part privada de Despeses encara no està activada en este mòbil.'); return; }
     f.fet = c; render();
-    Promise.resolve(window.dpPrivadaGuarda({ text, import: c, data, paga: f.paga, tenda: f.tenda, compra: f.s })).catch(e => { f.fet = 0; render(); alert('No s\'ha pogut guardar: ' + (e && e.message || e)); });
+    Promise.resolve(window.dpPrivadaGuarda({ text, import: c, data, paga: f.paga, cat: SHOPS[f.s], tenda: f.tenda, compra: f.s })).catch(e => { f.fet = 0; render(); alert('No s\'ha pogut guardar: ' + (e && e.message || e)); });
     return;
   }
   const per = f.tipus === 'comp' ? DP_GENT.slice() : [f.tipus];
-  create('despeses', text, { dades: { import: c, paga: f.paga, per, data, tenda: f.tenda, compra: f.s } });
+  create('despeses', text, { dades: { import: c, paga: f.paga, per, data, tenda: f.tenda, compra: f.s, cat: SHOPS[f.s] } });
   f.fet = c; render();
 }
 
@@ -1115,7 +1115,7 @@ function despeses() {
   let h = cap + '<div class="dps">' + (ds.length ? ds.map(x => dpFrase(x) + '<b class="' + (x.a === jo ? 'pos' : x.de === jo ? 'neg' : '') + '">' + dpEur(x.n) + '</b>').join('') : files.length ? '<b>Esteu en paus</b>' : 'Encara no hi ha cap despesa') + '</div>' +
     (dpNota ? '<p class="mut" style="text-align:center;margin:0 0 10px">' + esc(dpNota) + '</p>' : '') +
     '<button class="btn wide" style="margin-top:0" onclick="tqFoto()">📷 Foto del tiquet</button>' +
-    '<div class="duo" style="margin-top:8px"><button class="btn sec" onclick="dpNova()">＋ Afegir a mà</button><button class="btn sec" onclick="go(\'analisi\')">📊 Anàlisi</button></div>';
+    '<div class="duo" style="margin-top:8px"><button class="btn sec" onclick="dpNova()">＋ Afegir a mà</button><button class="btn sec" onclick="an.jo=false;go(\'analisi\')">📊 Anàlisi</button></div>';
   for (const [m, v] of groupBy(files.slice(0, max), i => i.dades.data.slice(0, 7)))
     h += '<h2>' + esc(new Date(m + '-15T12:00').toLocaleDateString('ca', { month: 'long', year: 'numeric' })) + '</h2>' + v.map(dpFila).join('');
   if (files.length > max) h += '<button class="btn sec wide" onclick="ui.dpMes=' + (max + 100) + ';render()">Vore\'n més</button>';
@@ -1131,7 +1131,7 @@ function despesaForm(id) {
   if (!nou && (!i || i.esborrat || i.llista !== 'despeses')) return header('Despesa', 'despeses') + '<div class="empty">Esta despesa ja no existix.</div>';
   if (!ui.dp) {
     const jo = dpJo() || DP_GENT[0], text = c => (c / 100).toFixed(2).replace('.', ',');
-    ui.dp = !nou ? { import: text(i.dades.import), text: i.text, paga: i.dades.paga, per: i.dades.per.slice(), data: i.dades.data, tipus: i.dades.tipus, cat: dpCat(i.text, i.dades.cat), catMeua: !!i.dades.cat }
+    ui.dp = !nou ? { import: text(i.dades.import), text: i.text, paga: i.dades.paga, per: i.dades.per.slice(), data: i.dades.data, tipus: i.dades.tipus, cat: dpCat(i.text, i.dades.cat, i.dades.paga, i.dades.compra), catMeua: !!i.dades.cat }
       : { import: '', text: '', paga: jo, per: DP_GENT.slice(), data: fxISO(new Date()), cat: '' };
     rdInici(ui.dp, id); dpNota = '';
     if (nou && tqNova) { const foto = tqNova; tqNova = null; tqPosa(ui.dp, foto); }
@@ -1143,7 +1143,7 @@ function despesaForm(id) {
     (pag ? '<p style="text-align:center;margin:0 0 10px"><b>' + dpNom(f.paga) + '</b> paga a <b>' + f.per.map(dpNom).join(' i ') + '</b></p>' : '') + (f.foto ? tqCap(f, dis) : '') +
     '<input inputmode="decimal" placeholder="0,00 €" autocomplete="off" aria-label="Import en euros"' + camp('import') + '>' +
     (pag ? '' : '<label>Què és</label><input placeholder="Sopar, llum, farmàcia…" autocomplete="off"' + camp('text') + '>' +
-      (f.tipus ? '' : '<label for="d_cat">Categoria</label><select id="d_cat" onchange="dpCatTria(this.value)"' + dis + '>' + dpOpcions(f.cat) + '</select>') +
+      (f.tipus ? '' : dpCatCamp(f, dis)) +
       '<label>Qui paga</label><div class="tria">' + DP_GENT.map(k => bot(f.paga === k, 'dpPaga(\'' + k + '\')', dpNom(k))).join('') + '</div>' +
       '<label>De qui és la despesa</label><div class="tria petit">' + bot(f.per.length > 1, 'dpPer(\'\')', 'Compartida') + (nou && dpJo() && (!f.paga || f.paga === dpJo()) ? bot(!!f.ind, 'dpInd()', 'Individual') : '') + DP_GENT.filter(k => k !== f.paga).map(k => bot(f.per.length === 1 && f.per[0] === k, 'dpPer(\'' + k + '\')', 'Tota de ' + dpNom(k))).join('') + '</div>' +
       (f.ind ? '<p class="mut" style="margin:8px 0 0">Només teua: va a les teues despeses personals, i no ix en la llista compartida.</p>' : '')) +
@@ -1155,7 +1155,7 @@ function dpEnrere(ruta, encara) { history.back(); setTimeout(() => { if (encara(
 function dpPaga(k) {
   const f = ui.dp; if (f.per.length === 1 && f.per[0] === k) f.per = f.paga ? [f.paga] : []; // «tota de l'altre» continua sent de l'altre
   if (k !== dpJo()) f.ind = false;
-  f.paga = k; render();
+  f.paga = k; dpCatProposa(); render();
 }
 function dpPer(k) { ui.dp.ind = false; ui.dp.per = k ? [k] : DP_GENT.slice(); render(); }
 function dpInd() { const f = ui.dp; f.ind = true; f.per = []; f.paga = dpJo(); render(); } // personal de qui té el mòbil
@@ -1190,37 +1190,51 @@ async function dpGuarda(id) {
 
 // ---------- Categories i anàlisi ----------
 // En anotar una despesa es tria la categoria (dades.cat) en un desplegable, que ja ve amb una proposta.
-const DP_CATS = ['Supermercat', 'Bars, restaurants', 'Oci feretes', 'Vols, allotjaments', 'Oci', 'Casa', 'Rebuts', 'Transport', 'Escola', 'Salut', 'Roba', 'Regals', 'Mascotes', 'Altres'];
+const DP_CATS = [...Object.values(SHOPS), 'Bars, restaurants', 'Oci feretes', 'Vols, allotjaments', 'Oci', 'Esport', 'Mobles, casa', 'Reformes, reparacions', 'Llum, aigua, internet', 'Assegurances', 'Gasolina, transport', 'Manteniment vehicles', 'Escola, extraescolars', 'Farmàcia, salut', 'Perruqueria, higiene', 'Roba', 'Regals', 'Mascotes', 'Altres'];
+const DP_CURTES = { Casa: 'Mobles, casa', Rebuts: 'Llum, aigua, internet', Transport: 'Gasolina, transport', Escola: 'Escola, extraescolars', Salut: 'Farmàcia, salut' }; // els noms curts de les marques i d'abans
 const DP_PARAULES = [ // per ordre: guanya la primera
-  ['Regals', /\b(regal|reis\b|aniversari)/], ['Transport', /\b(gasoil|gasoli|gasolina|benzina|diesel|parking|parquing|aparcament|peatge|taxi|uber|cabify|metro\b|tren\b|autobus|itv\b|taller\b)/],
+  ['Regals', /\b(regal|reis\b|aniversari)/], ['Manteniment vehicles', /\b(taller\b|mecanic|itv\b|pneumatic|neumatic|rodes\b|canvi d.oli|revisio (del )?(cotxe|moto|furgo))/], ['Transport', /\b(gasoil|gasoli|gasolina|benzina|diesel|parking|parquing|aparcament|peatge|taxi|uber|cabify|metro\b|tren\b|autobus)/],
+  ['Assegurances', /\b(asseguran|seguro)/], ['Esport', /\b(gimnas|gimnasio|esport|piscina municipal|padel|futbol|ioga|yoga)/],
+  ['Perruqueria, higiene', /\b(perruquer|peluquer|barber|higiene|cosmetic|perfum)/],
   ['Salut', /\b(farmac|metge|dentista|optica|ulleres|fisio|hospital)/], ['Escola', /\b(escola|cole\b|colegi|extraescolar|guarderia)/], ['Oci feretes', /\b(feretes|xiquets|joguet|juguet|campament|parc de boles|ludoteca|zoo\b|bioparc|oceanografic|parkour)/],
   ['Vols, allotjaments', /\b(vols?\b|vuelos?\b|hotel|hostal|allotja|alojam|airbnb|booking|ryanair|vueling|camping|casa rural)/],
-  ['Rebuts', /\b(llum\b|luz\b|aigua\b|agua\b|gas\b|internet|wifi|telefon|iberdrola|endesa|asseguran|seguro|lloguer|hipoteca|comunitat|ibi\b|netflix|spotify)/],
+  ['Rebuts', /\b(llum\b|luz\b|aigua\b|agua\b|gas\b|internet|wifi|telefon|iberdrola|endesa|lloguer|hipoteca|comunitat|ibi\b|netflix|spotify)/],
   ['Bars, restaurants', /\b(bars?\b|restaurant|cafe\b|cafes\b|cafeteria|birr|cervese?s?\b|cervez|sopar|dinar|esmorzar|almorzar|berenar|cena\b|comida|pizz|tap[ae]s\b|cop[ae]s\b|vermut|gelat|helad|hamburgues|kebab|sushi|orxat|horchat)/],
   ['Oci', /\b(cine|teatre|concert|museu|entrades|llibre)/], ['Roba', /\b(roba\b|ropa\b|sabat|zapat|jaqueta|pantalo|samarret)/],
-  ['Casa', /\b(moble|ferreteria|pintura|bombet|electrodomest|neteja|jardi|piscina)/], ['Supermercat', /\b(super\b|supermer|fruit|verdur|carnis|carnicer|peixater|pescader|forn\b|panader|mercat\b|compra\b)/]
+  ['Reformes, reparacions', /\b(reforma|obra\b|obres\b|lampist|fontaner|electricista|paleta|albanil|reparaci|pintor)/], ['Casa', /\b(moble|ferreteria|pintura|bombet|electrodomest|neteja|jardi|piscina)/], ['Supermercat', /\b(super\b|supermer|fruit|verdur|carnis|carnicer|peixater|pescader|forn\b|panader|mercat\b|compra\b)/]
 ];
+// Un supermercat és la compra de la casa de qui paga; en acabar una compra ja se sap de quina casa és.
+const dpSuper = qui => SHOPS[SHOP_DE[qui] || shopJo()] || SHOPS.poblet;
 // Categoria d'un concepte: el que es va triar l'última vegada, una marca, una paraula o un lloc d'Espais o d'Activitats feretes. '' si no se sap.
-function dpCatDe(text) {
+function dpCatDe(text, qui) {
   const t = normT(text).replace(/\s+/g, ' '); if (!t) return '';
-  const abans = all('despeses').filter(i => i.dades && i.dades.cat && normT(i.text) === t).sort((a, b) => b.actualitzat - a.actualitzat)[0]; if (abans) return abans.dades.cat;
-  const marca = TQ_MARQUES.find(m => m[0].test(t)); if (marca) return marca[2] || 'Altres';
-  const par = DP_PARAULES.find(x => x[1].test(t)); if (par) return par[0];
+  const casa = Object.values(SHOPS).find(x => t.includes(normT(x))); if (casa) return casa;
+  const abans = all('despeses').filter(i => i.dades && i.dades.cat && normT(i.text) === t).sort((a, b) => b.actualitzat - a.actualitzat)[0]; if (abans && !/^Compra /.test(abans.dades.cat)) return dpCat('', abans.dades.cat, qui);
+  const meua = dpp.d && dpp.d.files.find(x => x.cat && normT(x.text) === t); if (meua && !abans && !/^Compra /.test(meua.cat)) return dpCat('', meua.cat, qui);
+  const marca = TQ_MARQUES.find(m => m[0].test(t)); if (marca) return dpCat('', marca[2], qui) || 'Altres';
+  const par = DP_PARAULES.find(x => x[1].test(t)); if (par) return dpCat('', par[0], qui);
   const dins = (a, b) => a.length > 3 && (' ' + b.replace(/[^a-z0-9]+/g, ' ') + ' ').includes(' ' + a.replace(/[^a-z0-9]+/g, ' ').trim() + ' ');
   const lloc = ls => ls.some(l => all(l).some(x => { const n = normT(x.text); return dins(t, n) || dins(n.replace(/^\(\w+\) ?/, '').split(/[(,.\-]/)[0].trim(), t); }));
   return lloc(['l2', 'l4']) ? 'Bars, restaurants' : lloc(['l1']) ? 'Oci feretes' : '';
 }
-const dpCat = (text, cat) => cat && cat !== 'Menjar' ? cat : dpCatDe(text) || (cat ? 'Bars, restaurants' : ''); // «Menjar» és d'abans
+function dpCat(text, cat, qui, compra) { // la guardada; si no n'hi ha, la que toque. «Menjar» és d'abans
+  if (!cat && SHOPS[compra]) return SHOPS[compra];
+  return cat === 'Supermercat' ? dpSuper(qui) : cat === 'Menjar' ? dpCatDe(text, qui) || 'Bars, restaurants' : DP_CURTES[cat] || cat || dpCatDe(text, qui);
+}
 const dpOpcions = cat => '<option value="">Tria-la…</option>' + DP_CATS.concat(cat && !DP_CATS.includes(cat) ? [cat] : []).map(c => '<option' + (c === cat ? ' selected' : '') + '>' + esc(c) + '</option>').join('');
 // Mentre no es tria a mà, la proposta va canviant amb el que s'escriu.
-function dpCatProposa() { const f = ui.dp, e = $('#d_cat'); if (!f || f.catMeua) return; f.cat = dpCatDe(f.text); if (e) e.value = f.cat; }
-function dpCatTria(v) { ui.dp.cat = v; ui.dp.catMeua = true; }
+function dpCatProposa() { // val per a les compartides (ui.dp) i les personals (dpp.f)
+  const f = rdF(), e = $('#d_cat'); if (!f || f.catMeua) return;
+  f.cat = dpCatDe(f.text, f.paga) || dpCat('', f.catFoto, f.paga); if (e) e.value = f.cat;
+}
+function dpCatTria(v) { const f = rdF(); f.cat = v; f.catMeua = true; }
+const dpCatCamp = (f, dis) => '<label for="d_cat">Categoria</label><select id="d_cat" onchange="dpCatTria(this.value)"' + dis + '>' + dpOpcions(f.cat) + '</select>';
 
 let an = { any: false, mes: '', jo: false, cat: '' };
 // Fora les que tenen tipus: els pagaments i el saldo de partida ('inici') no són gastos.
 function anFiles() { // { text, cent, data, cat, paga, ruta }: les compartides senceres, o la meua part i les meues personals
-  const jo = dpJo(), f = all('despeses').filter(i => dpValida(i) && !i.dades.tipus).map(i => ({ id: i.id, text: i.text, cent: an.jo ? dpParts(i.dades)[jo] || 0 : i.dades.import, data: i.dades.data, cat: dpCat(i.text, i.dades.cat), paga: i.dades.paga, dades: i.dades, ruta: 'despesa/' + i.id }));
-  if (an.jo && dpp.d) dpp.d.files.forEach(x => f.push({ id: x.id, text: x.text || x.cat || 'Sense nom', cent: dppCent(x), data: String(x.data), cat: dpCat(x.text, x.cat), paga: jo, ruta: 'personals/' + x.id, meua: true }));
+  const jo = dpJo(), f = all('despeses').filter(i => dpValida(i) && !i.dades.tipus).map(i => ({ id: i.id, text: i.text, cent: an.jo ? dpParts(i.dades)[jo] || 0 : i.dades.import, data: i.dades.data, cat: dpCat(i.text, i.dades.cat, i.dades.paga, i.dades.compra), paga: i.dades.paga, dades: i.dades, ruta: 'despesa/' + i.id }));
+  if (an.jo && dpp.d) dpp.d.files.forEach(x => f.push({ id: x.id, text: x.text || x.cat || 'Sense nom', cent: dppCent(x), data: String(x.data), cat: dpCat(x.text, x.cat, jo), paga: jo, ruta: 'personals/' + x.id, meua: true }));
   return f.filter(x => x.cent > 0);
 }
 const anSuma = v => v.reduce((s, x) => s + x.cent, 0);
@@ -1240,7 +1254,7 @@ function analisi() {
   if (an.jo && privat && !dpp.d) h += '<p class="mut">' + (dpp.msg ? 'Falten les personals: ' + esc(dpp.msg) : 'Afegint les teues personals…') + '</p>';
   if (!v.length) return h + '<div class="empty">No hi ha cap despesa en este ' + (an.any ? 'any' : 'mes') + '.</div>';
   const cats = anGrups(v, x => x.cat), sense = cats.find(c => !c.k), bones = cats.filter(c => c.k), pc = n => { const p = Math.round(n / tot * 100); return (p || 'menys d\'1') + ' %'; }, frases = [];
-  if (bones.length && (!sense || bones[0].n >= sense.n)) frases.push('On més es gasta és en ' + bones[0].k.toLowerCase() + ': ' + pc(bones[0].n) + ' del total.');
+  if (bones.length && (!sense || bones[0].n >= sense.n)) frases.push('On més es gasta: ' + bones[0].k + ', ' + pc(bones[0].n) + ' del total.');
   // Mitjana i comparació, només sobre dies que de veritat s'han apuntat.
   const ini = [clau + (an.any ? '-01-01' : '-01'), primer].sort()[1], fi = [an.any ? clau + '-12-31' : fxISO(new Date(Number(mes.slice(0, 4)), Number(mes.slice(5)), 0, 12)), hui].sort()[0];
   const dies = Math.round((new Date(fi + 'T12:00') - new Date(ini + 'T12:00')) / 864e5) + 1;
@@ -1275,12 +1289,12 @@ const TQ_MARQUES = [ // [com ix al tiquet (sense accents), nom, categoria person
   [/\bcharter\b/, 'Charter', 'Supermercat', 1], [/\beroski\b/, 'Eroski', 'Supermercat', 1], [/\bfamily ?cash\b/, 'Family Cash', 'Supermercat', 1], [/\bsupeco\b/, 'Supeco', 'Supermercat', 1], [/\bherbolario navarro\b/, 'Herbolario Navarro', 'Supermercat', 1], [/\bcostco\b/, 'Costco', 'Supermercat', 1],
   [/\bikea\b/, 'Ikea', 'Casa'], [/\bleroy ?merlin\b/, 'Leroy Merlin', 'Casa'], [/\bbauhaus\b|\bwerkhaus\b/, 'Bauhaus', 'Casa'], [/\bobramat\b|\bbricomart\b|\bbricoman\b/, 'Obramat', 'Casa'], [/\bted[i1]\b/, 'Tedi', 'Casa'],
   [/\bjysk\b/, 'Jysk', 'Casa'], [/\bconforama\b/, 'Conforama', 'Casa'], [/\bzara home\b/, 'Zara Home', 'Casa'], [/\bbricodepot\b|\bbrico depot\b/, 'Brico Depôt', 'Casa'], [/\bworten\b/, 'Worten', 'Casa'], [/\bcecotec\b/, 'Cecotec', 'Casa'], [/\bpccomponentes\b/, 'PcComponentes', 'Casa'],
-  [/\bdecathlon\b/, 'Decathlon', 'Oci'], [/\bfnac\b/, 'Fnac', 'Oci'], [/\bcasa del libro\b/, 'Casa del Libro', 'Oci'], [/\bjuguettos\b/, 'Juguettos', 'Regals'], [/\btoy planet\b/, 'Toy Planet', 'Regals'], [/\bflying tiger\b/, 'Flying Tiger', 'Regals'],
+  [/\bdecathlon\b/, 'Decathlon', 'Esport'], [/\bfnac\b/, 'Fnac', 'Oci'], [/\bcasa del libro\b/, 'Casa del Libro', 'Oci'], [/\bjuguettos\b/, 'Juguettos', 'Regals'], [/\btoy planet\b/, 'Toy Planet', 'Regals'], [/\bflying tiger\b/, 'Flying Tiger', 'Regals'],
   [/\bamazon\b/, 'Amazon', ''], [/\bel corte ingles\b/, 'El Corte Inglés', ''], [/\bmedia ?markt\b/, 'MediaMarkt', 'Casa'],
-  [/\bzara\b/, 'Zara', 'Roba'], [/\bprimark\b/, 'Primark', 'Roba'], [/\bkiabi\b/, 'Kiabi', 'Roba'], [/\blefties\b/, 'Lefties', 'Roba'], [/\bh ?& ?m\b/, 'H&M', 'Roba'], [/\bc&a\b/, 'C&A', 'Roba'], [/\bpull ?& ?bear\b/, 'Pull&Bear', 'Roba'], [/\bstradivarius\b/, 'Stradivarius', 'Roba'], [/\bbershka\b/, 'Bershka', 'Roba'], [/\bsprinter\b/, 'Sprinter', 'Roba'],
-  [/\bmiscota\b/, 'Miscota', 'Mascotes'], [/\bkiwoko\b/, 'Kiwoko', 'Mascotes'], [/\btiendanimal\b/, 'Tiendanimal', 'Mascotes'], [/\bcorreos\b/, 'Correos', ''], [/\bdruni\b/, 'Druni', ''], [/\bprimor\b/, 'Primor', ''], [/\bsephora\b/, 'Sephora', ''],
+  [/\bzara\b/, 'Zara', 'Roba'], [/\bprimark\b/, 'Primark', 'Roba'], [/\bkiabi\b/, 'Kiabi', 'Roba'], [/\blefties\b/, 'Lefties', 'Roba'], [/\bh ?& ?m\b/, 'H&M', 'Roba'], [/\bc&a\b/, 'C&A', 'Roba'], [/\bpull ?& ?bear\b/, 'Pull&Bear', 'Roba'], [/\bstradivarius\b/, 'Stradivarius', 'Roba'], [/\bbershka\b/, 'Bershka', 'Roba'], [/\bsprinter\b/, 'Sprinter', 'Esport'],
+  [/\bmiscota\b/, 'Miscota', 'Mascotes'], [/\bkiwoko\b/, 'Kiwoko', 'Mascotes'], [/\btiendanimal\b/, 'Tiendanimal', 'Mascotes'], [/\bcorreos\b/, 'Correos', ''], [/\bdruni\b/, 'Druni', 'Perruqueria, higiene'], [/\bprimor\b/, 'Primor', 'Perruqueria, higiene'], [/\bsephora\b/, 'Sephora', 'Perruqueria, higiene'],
   [/\bburger king\b/, 'Burger King', 'Bars, restaurants'], [/\bmc ?donald'?s?\b/, 'McDonald\'s', 'Bars, restaurants'], [/\btelepizza\b/, 'Telepizza', 'Bars, restaurants'], [/\bstarbucks\b/, 'Starbucks', 'Bars, restaurants'],
-  [/\brepsol\b/, 'Repsol', 'Transport'], [/\bcepsa\b|\bmoeve\b/, 'Cepsa', 'Transport'], [/\bballenoil\b/, 'Ballenoil', 'Transport'], [/\bplenoil\b|\bplenergy\b/, 'Plenergy', 'Transport'], [/\bgalp\b/, 'Galp', 'Transport'], [/\brenfe\b/, 'Renfe', 'Transport'], [/\bnorauto\b/, 'Norauto', 'Transport'],
+  [/\brepsol\b/, 'Repsol', 'Transport'], [/\bcepsa\b|\bmoeve\b/, 'Cepsa', 'Transport'], [/\bballenoil\b/, 'Ballenoil', 'Transport'], [/\bplenoil\b|\bplenergy\b/, 'Plenergy', 'Transport'], [/\bgalp\b/, 'Galp', 'Transport'], [/\brenfe\b/, 'Renfe', 'Transport'], [/\bnorauto\b/, 'Norauto', 'Manteniment vehicles'],
   [/\bfarmacia\b/, 'Farmàcia', 'Salut']
 ];
 // El logotip sovint no es llig, però el NIF de l'empresa ix en tots els tiquets.
@@ -1411,7 +1425,7 @@ async function tqLlig(f, foto) {
     if (!f.tocat.import) f.import = imports.length ? tqText(imports[0]) : '';
     if (!f.tocat.text) f.text = lloc.nom;
     if (!f.tocat.data && data) f.data = data;
-    if (!f.catMeua) f.cat = lloc.cat || dpCatDe(f.text); f.tenda = lloc.tenda && lloc.nom; f.nomTenda = lloc.tenda;
+    f.catFoto = lloc.cat; if (!f.catMeua) f.cat = dpCat('', lloc.cat, f.paga) || dpCatDe(f.text, f.paga); f.tenda = lloc.tenda && lloc.nom; f.nomTenda = lloc.tenda;
     foto.altres = imports.slice(0, 4); foto.noms = lloc.altres; foto.estat = 'llegit'; foto.falta = [!imports.length && 'l\'import', !lloc.nom && 'on és', !data && 'la data'].filter(Boolean);
   } catch (e) {
     if (f.foto !== foto) return;
@@ -1419,7 +1433,7 @@ async function tqLlig(f, foto) {
   }
   if (ui.dp === f && !f.treballant && !f.fet) render(true);
 }
-function tqNom(n) { ui.dp.text = ui.dp.foto.noms[n]; ui.dp.tocat.text = true; if (!ui.dp.cat) dpCatProposa(); render(); }
+function tqNom(n) { ui.dp.text = ui.dp.foto.noms[n]; ui.dp.tocat.text = true; dpCatProposa(); render(); }
 function tqImport(c) { ui.dp.import = tqText(c); ui.dp.tocat.import = true; render(); }
 function tqCap(f, dis) { // la part de dalt del formulari quan ve d'una foto
   const x = f.foto, c = dpCentims(f.import);
@@ -1481,10 +1495,11 @@ function personals(id) {
   const total = files.reduce((s, x) => s + dppCent(x), 0);
   // La meua part de les compartides d'eixe mes, sense els pagaments.
   const part = jo ? all('despeses').filter(i => dpValida(i) && !i.dades.tipus && i.dades.data.slice(0, 7) === mes).reduce((s, i) => s + (dpParts(i.dades)[jo] || 0), 0) : 0;
-  const cats = [...groupBy(files, x => x.cat || 'Sense categoria')].map(([k, v]) => [k, v.reduce((s, x) => s + dppCent(x), 0)]).sort((a, b) => b[1] - a[1]);
+  const cats = [...groupBy(files, x => dpCat(x.text, x.cat, jo) || 'Sense categoria')].map(([k, v]) => [k, v.reduce((s, x) => s + dppCent(x), 0)]).sort((a, b) => b[1] - a[1]);
   return cap + '<div class="dps"><div style="display:flex;align-items:center;justify-content:space-between"><button class="icon" onclick="dppMou(-1)" aria-label="Mes anterior">‹</button><span>' + esc(dppNomMes(mes)) + '</span><button class="icon" onclick="dppMou(1)" aria-label="Mes següent"' + (mes >= ara ? ' style="visibility:hidden"' : '') + '>›</button></div><b>' + dpEur(total) + '</b>' +
     (part ? '<span class="mut">+ ' + dpEur(part) + ' de la teua part de les compartides</span>' : '') + '</div>' + dppAvis() +
     '<button class="btn wide" style="margin-top:0" onclick="dppNova()">＋ Afegir despesa personal</button>' +
+    '<button class="btn sec wide" style="margin-top:8px" onclick="an.jo=true;go(\'analisi\')">📊 Anàlisi</button>' +
     ((LS.get('privat', null) || {}).renda === false ? '' : '<button class="btn sec wide" style="margin-top:8px" onclick="rdObri()">🧾 Declaració de la renda</button>') +
     (cats.length > 1 ? '<h2>Per categories</h2>' + cats.map(([k, n]) => '<div class="cbl"><div><span>' + esc(k) + '</span><b>' + dpEur(n) + '</b></div></div>').join('') : '') +
     (files.length ? '<h2>Despeses</h2>' + files.map(x => '<div class="row" data-id="' + esc(x.id) + '" onclick="go(\'personals/\'+this.dataset.id)"><div class="t"><div>' + (rdIds[x.id] ? '🧾 ' : '') + esc(x.text || x.cat || 'Sense nom') + '</div><div class="sub">' + esc(new Date(x.data + 'T12:00').toLocaleDateString('ca', { day: 'numeric', month: 'short' }) + (x.cat ? ' · ' + x.cat : '')) + '</div></div><b>' + dpEur(dppCent(x)) + '</b></div>').join('') : '<div class="empty">Cap despesa personal este mes.</div>') +
@@ -1496,13 +1511,12 @@ function dppForm(id) {
   const x = dpp.d.files.find(f => f.id === id), nova = id === 'nova';
   if (!nova && !x && !(dpp.f && dpp.f.ruta === id)) return header('Despesa', 'personals') + '<div class="empty">Esta despesa ja no existix.</div>';
   // L'id es decidix ací perquè, si es talla la connexió i es torna a guardar, no isca dues vegades.
-  if (!dpp.f) { dpp.msg = ''; dpp.f = nova ? { ruta: id, id: uid(), import: '', text: '', cat: '', data: fxISO(new Date()) } : { ruta: id, id, import: (dppCent(x) / 100).toFixed(2).replace('.', ','), text: x.text, cat: x.cat, data: x.data }; rdInici(dpp.f, dpp.f.id); }
-  const f = dpp.f, dis = dpp.treballant || f.treballant ? ' disabled' : '', camp = k => ' id="d_' + k + '" value="' + esc(f[k]) + '" oninput="dpp.f.' + k + '=this.value' + (k === 'data' ? ';rdAny()' : '') + '"' + dis;
-  const cats = DP_CATS.concat(f.cat && !DP_CATS.includes(f.cat) ? [f.cat] : []);
+  if (!dpp.f) { dpp.msg = ''; dpp.f = nova ? { ruta: id, id: uid(), import: '', text: '', cat: '', paga: dpJo(), data: fxISO(new Date()) } : { ruta: id, id, paga: dpJo(), catMeua: !!x.cat, import: (dppCent(x) / 100).toFixed(2).replace('.', ','), text: x.text, cat: dpCat(x.text, x.cat, dpJo()), data: x.data }; rdInici(dpp.f, dpp.f.id); }
+  const f = dpp.f, dis = dpp.treballant || f.treballant ? ' disabled' : '', camp = k => ' id="d_' + k + '" value="' + esc(f[k]) + '" oninput="dpp.f.' + k + '=this.value' + (k === 'data' ? ';rdAny()' : k === 'text' ? ';dpCatProposa()' : '') + '"' + dis;
   return header(nova ? 'Despesa personal' : 'Editar despesa', 'personals') +
     '<input inputmode="decimal" placeholder="0,00 €" autocomplete="off" aria-label="Import en euros"' + camp('import') + '>' +
     '<label>Què és</label><input placeholder="Dinar, llibre, gasolina…" autocomplete="off"' + camp('text') + '>' +
-    '<label>Categoria (opcional)</label><div class="chips">' + cats.map(c => '<button class="' + (c === f.cat ? 'act' : '') + '" data-c="' + esc(c) + '" onclick="dpp.f.cat=dpp.f.cat===this.dataset.c?\'\':this.dataset.c;render()"' + dis + '>' + esc(c) + '</button>').join('') + '</div>' +
+    dpCatCamp(f, dis) +
     '<label>Data</label><input type="date"' + camp('data') + '>' + rdCamp(f) + dppAvis() +
     '<button class="btn wide" onclick="dppGuarda()"' + dis + '>' + (f.treballant ? esc(f.treballant) : dpp.treballant ? 'Guardant…' : 'Guardar') + '</button>' + (nova ? '' : '<button class="btn del wide" onclick="dppGuarda(1)"' + dis + '>Esborrar</button>');
 }
