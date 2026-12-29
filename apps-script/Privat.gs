@@ -29,9 +29,11 @@
  * connectats a este script. Només es lligen: { clau: 'mora' o 'cb', nom, ic, llibre: 'enllaç', pestanya }
  *
  * CONVIDATS (opcional) són altres persones que poden usar este script amb una clau pròpia i limitada:
- *   { virtudes: { nom: 'Virtudes', fulls: ['mora', 'cb'] } }
+ *   { virtudes: { nom: 'Virtudes', fulls: ['mora', 'cb'], renda: true, foto: true } }
  * Només veuen eixos FULLS i les seues despeses personals, que van a un full de càlcul a banda en este Drive.
- * Mai els documents, ni la renda, ni les despeses de l'amo. La clau es crea sola quan l'app la demana.
+ * Amb renda, els seus tiquets van a la carpeta RENDA de l'amo, amb el seu nom, i l'amo veu la seua llista; amb
+ * foto, poden llegir un tiquet amb la càmera. Mai veuen els documents, ni la renda ni les despeses de l'amo.
+ * La clau es crea sola quan l'app la demana.
  */
 var RENDA = '';
 var DESCRIPCIONS = '';
@@ -76,9 +78,15 @@ function convidatFa_(cos) {
   var C = CONVIDATS[CONVIDAT];
   if (cos.accio === 'full') return C.fulls.indexOf(cos.clau) >= 0 ? pestanya_(cos.clau) : { ok: false, error: 'full' };
   if (cos.accio === 'despeses') { var r = despeses_(cos.canvis); r.url = ''; return r; }
-  if (cos.accio === 'renda') return { ok: true, renda: false };
+  if (cos.accio === 'renda') { // sense la carpeta ni els enllaços: són de l'amo
+    if (!C.renda) return { ok: true, renda: false };
+    var q = renda_(cos); q.carpeta = '';
+    (q.renda || []).forEach(function (x) { x.tiquets = x.tiquets.map(function () { return 'guardat'; }); });
+    return q;
+  }
+  if (cos.accio === 'llig' && C.foto) return llig_(cos);
   if (cos.accio) return { ok: false, error: 'permis' };
-  return { ok: true, grups: [], desa: false, lector: false,
+  return { ok: true, grups: [], desa: false, lector: !!C.foto && lector_(), renda: !!(C.renda && RENDA),
     fulls: FULLS.filter(function (f) { return C.fulls.indexOf(f.clau) >= 0; }).map(function (f) { return { clau: f.clau, nom: f.nom, ic: f.ic }; }) };
 }
 
@@ -319,8 +327,24 @@ function rendaTiquet_(m, foto, urls) {
   }
   var euros = m.import % 1 ? m.import.toFixed(2).replace('.', ',') : String(m.import);
   var ext = foto.tipus === 'application/pdf' ? 'pdf' : foto.tipus === 'image/jpeg' ? 'jpg' : foto.tipus.split('/')[1].replace(/\W.*/, '');
-  b.setName(m.data + ' ' + net_(m.text, 100) + ' ' + euros + '€' + (urls.length ? ' (' + (urls.length + 1) + ')' : '') + '.' + ext);
+  b.setName(m.data + ' ' + (CONVIDAT ? CONVIDATS[CONVIDAT].nom + ' - ' : '') + net_(m.text, 100) + ' ' + euros + '€' + (urls.length ? ' (' + (urls.length + 1) + ')' : '') + '.' + ext);
   return urls.concat(rendaCarpeta_(m.data.slice(0, 4)).createFile(b).getUrl());
+}
+
+function rendaLlista_(sh) {
+  var zona = sh.getParent().getSpreadsheetTimeZone();
+  return rendaFiles_(sh).filter(function (r) { return r[5] && r[1] instanceof Date; }).map(function (r) {
+    return { id: String(r[5]), any: Number(r[0]), data: Utilities.formatDate(r[1], zona, 'yyyy-MM-dd'), import: Number(r[2]) || 0, text: String(r[3]), tiquets: rendaEnllacos_(r[4]) };
+  });
+}
+
+// El que han marcat els convidats, només per a l'amo, que és qui porta els papers.
+function rendaConvidats_() {
+  return Object.keys(CONVIDATS).filter(function (q) { return CONVIDATS[q].renda; }).map(function (q) {
+    var g = { nom: CONVIDATS[q].nom, renda: [] }, id = PropertiesService.getScriptProperties().getProperty('DESPESES_' + q);
+    try { var sh = id && SpreadsheetApp.openById(id).getSheetByName('Renda'); if (sh) g.renda = rendaLlista_(sh); } catch (e) { g.error = true; }
+    return g;
+  });
 }
 
 // marca: { id, data, import, text }, amb foto (opcional): { tipus, dades }. lleva: id. Sense res, només torna la llista.
@@ -340,9 +364,7 @@ function renda_(cos) {
         Math.round(m.import * 100) / 100, "'" + String(m.text || '').replace(/\s+/g, ' ').trim().slice(0, 200), "'" + urls.join('\n'), "'" + m.id]]);
     }
     SpreadsheetApp.flush();
-    return { ok: true, carpeta: DriveApp.getFolderById(id_(RENDA)).getUrl(), renda: rendaFiles_(sh).filter(function (r) { return r[5] && r[1] instanceof Date; }).map(function (r) {
-      return { id: String(r[5]), any: Number(r[0]), data: Utilities.formatDate(r[1], zona, 'yyyy-MM-dd'), import: Number(r[2]) || 0, text: String(r[3]), tiquets: rendaEnllacos_(r[4]) };
-    }) };
+    return { ok: true, carpeta: DriveApp.getFolderById(id_(RENDA)).getUrl(), renda: rendaLlista_(sh), altres: CONVIDAT ? [] : rendaConvidats_() };
   } finally { pany.releaseLock(); }
 }
 
