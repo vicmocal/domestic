@@ -947,7 +947,7 @@ const LL_COSES = [
 // A Beni no hi ha pijames de Manel ni de Gala, i el de Víc va una vegada al mes.
 const LL_MENSUALS = { poblet: ['llit-manel', 'llit-gala', 'llit-aran', 'pij-manel', 'pij-gala', 'pij-aran'], beni: ['pij-vic'] };
 const LL_NO = { poblet: [], beni: ['pij-manel', 'pij-gala'] };
-const llCoses = casa => LL_COSES.filter(([k]) => !LL_NO[casa].includes(k));
+const llCoses = casa => LL_CASES[casa] ? LL_COSES.filter(([k]) => !LL_NO[casa].includes(k)) : []; // la Fonteta (Virtudes) no en porta
 const llDies = (casa, k) => LL_MENSUALS[casa].includes(k) ? LL_MES : LL_DIES;
 const LL_CASES = { poblet: 'Poblet', beni: 'Beni' };
 const llTipus = k => k.startsWith('llit-') ? 'llençols' : k.startsWith('pij-') ? 'pijama' : 'tovallola';
@@ -2753,7 +2753,7 @@ function enganxaEnllac() {
   render(); sync();
 }
 window.addEventListener('hashchange', () => { if (/^#\/?connecta\?/.test(location.hash)) { connectaDesDeEnllac(); sync(); } moraDesDeEnllac(); render(); });
-render(); showStatus(); sync();
+// Abans de pintar res: si una versió ix trencada, la següent s'ha de poder instal·lar igualment.
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   // Quan hi ha una versió nova de l'app, s'instal·la sola i la pàgina es recarrega.
   const teniaVersio = !!navigator.serviceWorker.controller;
@@ -2763,6 +2763,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
     document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update(); });
   });
 }
+render(); showStatus(); sync();
 </script>
 </body>
 </html>
