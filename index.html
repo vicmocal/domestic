@@ -942,7 +942,7 @@ const LL_DIES = 14, LL_MES = 30; // si en fa més que això, avisa
 const LL_COSES = [
   ['llit-vero-vic', 'Llençols de Vero i Víc'], ['llit-manel', 'Llençols de Manel'], ['llit-gala', 'Llençols de Gala'], ['llit-aran', 'Llençols d\'Arann'],
   ['tov-vero', 'Tovallola de Vero'], ['tov-vic', 'Tovallola de Víc'], ['tov-manel', 'Tovallola de Manel'], ['tov-gala', 'Tovallola de Gala'], ['tov-aran', 'Tovallola d\'Arann'],
-  ['pij-manel', 'Pijama de Manel'], ['pij-gala', 'Pijama de Gala'], ['pij-aran', 'Pijama d\'Arann']];
+  ['pij-vero', 'Pijama de Vero'], ['pij-vic', 'Pijama de Víc'], ['pij-manel', 'Pijama de Manel'], ['pij-gala', 'Pijama de Gala'], ['pij-aran', 'Pijama d\'Arann']];
 // Al Poblet, Manel, Gala i Arann hi dormen poques nits: els seus llençols i pijames, una vegada al mes. A Beni no hi ha pijames.
 const LL_MENSUALS = ['llit-manel', 'llit-gala', 'llit-aran', 'pij-manel', 'pij-gala', 'pij-aran'];
 const llCoses = casa => LL_COSES.filter(([k]) => casa === 'poblet' || llTipus(k) !== 'pijama');
