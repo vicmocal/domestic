@@ -1041,19 +1041,24 @@ const piTard = ([k, , cada]) => { const d = piData(k); return !d || fxDies(piPro
 const piToca = () => PI_COSES.filter(piTard);
 const piUltima = d => d ? 'Última vegada: ' + fxData(d) + ' · ' + llFaTxt(llFa(d)) : 'Encara sense data';
 // L'avís va a les Tasques de qui porta el Poblet (Víc). Com el dels llençols, es calcula i no es guarda.
-function piTasca(l) {
-  if (secOf(l) !== 'tasques' || !esMeua(l) || shopJo() !== 'poblet') return '';
-  const t = piToca(); if (!t.length) return '';
-  return '<div class="row" onclick="go(\'l/piscina\')"><div>🏊</div><div class="t"><div>Manteniment de la piscina</div><div class="sub neg">' +
-    t.map(([k, nom]) => esc(nom) + ' (' + (piData(k) ? llFaTxt(llFa(piData(k))) : 'sense data') + ')').join(' · ') + '</div></div><b class="cnt" style="background:' + fxColor(-1) + '">' + t.length + '</b></div>';
+function neTasca(l, ruta, ic, titol, t, data) {
+  if (secOf(l) !== 'tasques' || !esMeua(l) || shopJo() !== 'poblet' || !t.length) return '';
+  return '<div class="row" onclick="go(\'' + ruta + '\')"><div>' + ic + '</div><div class="t"><div>' + titol + '</div><div class="sub neg">' +
+    t.map(([k, nom]) => esc(nom) + ' (' + (data(k) ? llFaTxt(llFa(data(k))) : 'sense data') + ')').join(' · ') + '</div></div><b class="cnt" style="background:' + fxColor(-1) + '">' + t.length + '</b></div>';
 }
-const avisosTasques = l => [llTasca(l), piTasca(l)].filter(Boolean);
+const piTasca = l => neTasca(l, 'l/piscina', '🏊', 'Manteniment de la piscina', piToca(), piData);
+const avisosTasques = l => [llTasca(l), piTasca(l), VEH.tasca(l), RUM.tasca(l)].filter(Boolean);
+// Fila de la piscina i dels vehicles. «Desfer» només si s'ha marcat de veritat (no amb la data de partida d'un vehicle).
+const neFila = (ap, [k, nom], freq, d, toca, txtToca, proxima, marcat) => {
+  const hui = d && llFa(d) <= 0;
+  return '<div class="row ' + (hui ? 'on' : '') + '"' + (hui ? '' : ' onclick="neFet(\'' + ap + '\',\'' + k + '\')"') + '><div class="chk">' + (hui ? '✓' : '') + '</div><div class="t"><div>' + esc(nom) + '</div><div class="sub">' + freq + '</div><div class="sub">' + piUltima(d) + '</div>' +
+    '<div class="sub' + (toca ? ' neg' : '') + '">' + (toca ? txtToca : 'Pròxima: ' + fxData(proxima)) + '</div></div>' +
+    (hui && marcat ? '<button class="btn sec" style="padding:8px 12px;font-size:14px" onclick="neDesfa(\'' + ap + '\',\'' + k + '\')">Desfer</button>' : '') + '</div>';
+};
+const NE_AJUDA = '<p class="mut">Quan ho faces, marca-ho i s\'apunta la data de hui.</p>';
 function piscina() {
-  return header('Piscina', 'neteja') + '<p class="mut">Quan ho faces, marca-ho i s\'apunta la data de hui.</p>' + PI_COSES.map(c => {
-    const [k, nom, cada, freq] = c, d = piData(k), hui = d && llFa(d) <= 0, toca = piTard(c);
-    return '<div class="row ' + (hui ? 'on' : '') + '"' + (hui ? '' : ' onclick="piFet(\'' + k + '\')"') + '><div class="chk">' + (hui ? '✓' : '') + '</div><div class="t"><div>' + esc(nom) + '</div><div class="sub">' + freq + '</div><div class="sub">' + piUltima(d) + '</div>' +
-      '<div class="sub' + (toca ? ' neg' : '') + '">' + (toca ? 'Toca revisar' : 'Pròxima: ' + fxData(piProxima(d, cada))) + '</div></div>' +
-      (hui ? '<button class="btn sec" style="padding:8px 12px;font-size:14px" onclick="piDesfa(\'' + k + '\')">Desfer</button>' : '') + '</div>';
+  return header('Piscina', 'neteja') + NE_AJUDA + PI_COSES.map(c => {
+    const d = piData(c[0]), toca = piTard(c); return neFila('piscina', c, c[3], d, toca, 'Toca revisar', toca ? '' : piProxima(d, c[2]), true);
   }).join('');
 }
 function piPosa(k, data, abans) {
@@ -1064,23 +1069,60 @@ function piPosa(k, data, abans) {
 function piFet(k) { piPosa(k, fxISO(fxAvui()), piData(k)); }
 function piDesfa(k) { const i = items['pi-' + k]; if (i) piPosa(k, i.dades.abans || '', ''); }
 
+// ---------- Neteja: vehicles i Rumba ----------
+// Cada cosa: clau, nom, cada quant (n mesos o n dies) i data de partida, la que va dir Víc el 29/12/2026, que val mentre no hi haja item.
+// Items de la llista `llista` amb id fix '<pre>-<clau>'; dades com les de la piscina. Es creen la primera vegada que es marquen. Sense data, toca.
+// Els vehicles no tenen res a vore amb el botó Vehicles ni amb el llibre.
+// El mateix dia, uns mesos després; si eixe mes no el té (31 d'agost + 6), l'últim.
+function neMesos(d, mesos) {
+  const x = new Date(d + 'T12:00'), dia = x.getDate(); x.setDate(1); x.setMonth(x.getMonth() + mesos);
+  x.setDate(Math.min(dia, new Date(x.getFullYear(), x.getMonth() + 1, 0).getDate())); return fxISO(x);
+}
+function neGrup({ k: ap, t, ic, titol, llista, pre, coses, txtToca }) {
+  const item = k => { const i = items[pre + '-' + k]; return i && !i.esborrat && i.dades ? i : null; };
+  const data = k => { const i = item(k); return i ? i.dades.data || '' : coses.find(c => c[0] === k)[3]; };
+  const proxima = (d, { mesos, dies }) => mesos ? neMesos(d, mesos) : piProxima(d, () => dies);
+  const toca = () => coses.filter(([k, , cada]) => { const d = data(k); return !d || fxDies(proxima(d, cada)) <= 0; });
+  const posa = (k, data, abans) => {
+    const id = pre + '-' + k, n = coses.findIndex(c => c[0] === k);
+    mark(Object.assign({ id, llista, seccio: '', notes: '', estat: 0, pos: (n + 1) * 10 }, items[id], { text: coses[n][1], esborrat: 0, dades: { data, abans } }));
+    persist(); render(); later();
+  };
+  return { coses, data, toca, proxima,
+    fet: k => posa(k, fxISO(fxAvui()), data(k)),
+    desfa: k => { const i = item(k); if (i) posa(k, i.dades.abans || '', ''); },
+    tasca: l => neTasca(l, 'neteja/' + ap, ic, titol, toca(), data),
+    pantalla: () => header(t, 'neteja') + NE_AJUDA + coses.map(c => {
+      const [k, , cada] = c, d = data(k), x = toca().includes(c);
+      return neFila(ap, c, cada.mesos ? 'Cada ' + cada.mesos + ' mesos' : 'Cada ' + cada.dies + ' dies', d, x, txtToca, x ? '' : proxima(d, cada), !!item(k));
+    }).join('') };
+}
+const VEH = { k: 'vehicles', ic: '🧽', t: 'Vehicles', color: '#56616e' }, RUM = { k: 'rumba', ic: '🤖', t: 'Rumba', color: '#4f7a00' };
+Object.assign(VEH, neGrup({ ...VEH, titol: 'Neteja dels vehicles', llista: 'neteja-vehicles', pre: 'nv', txtToca: 'Toca netejar',
+  coses: [['burgman', 'Netejar la Burgman', { mesos: 6 }, '2026-12-29'], ['a3', 'Netejar l\'A3 per dins', { mesos: 4 }, '2026-12-29'], ['mini', 'Netejar el Mini per dins', { mesos: 4 }, '']] }));
+Object.assign(RUM, neGrup({ ...RUM, titol: 'Passar la Rumba', llista: 'neteja-rumba', pre: 'nr', txtToca: 'Toca passar-la',
+  coses: [['quadra', 'Rumba a la quadra', { dies: 7 }, '2026-12-29'], ['cambreta', 'Rumba a la cambreta', { dies: 7 }, '2026-12-29']] }));
+// La quadra i la cambreta són del Poblet: al mòbil de Vero es veuen i es poden marcar, però no avisen.
+RUM.avisa = () => shopJo() !== 'beni';
+
 // ---------- Neteja ----------
-// Un sol botó a l'inici amb quatre apartats. Els colors de llençols i piscina són els mateixos que al widget.
+// Un sol botó a l'inici amb sis apartats. Els colors de llençols, piscina i vehicles són els mateixos que al widget.
 const NETEJA = [
   { k: 'llencols', ic: '🛏️', t: 'Llençols', tipus: 'llençols', color: '#c03a8c' },
   { k: 'tovalloles', ic: '🧖', t: 'Tovalloles', tipus: 'tovallola', color: '#c25700' },
   { k: 'pijames', ic: '👕', t: 'Pijames', tipus: 'pijama', color: '#7b52c4' },
-  { k: 'piscina', ic: '🏊', t: 'Piscina', color: '#0b7f95' }];
-// El que toca d'un apartat: la roba, de la casa de qui té el mòbil; la piscina, a tots.
-const neToca = x => x.tipus ? llTard(shopJo()).filter(([k]) => llTipus(k) === x.tipus) : piToca();
+  { k: 'piscina', ic: '🏊', t: 'Piscina', color: '#0b7f95', coses: PI_COSES, toca: piToca, data: piData, fet: piFet, desfa: piDesfa },
+  VEH, RUM];
+// El que toca d'un apartat: la roba, de la casa de qui té el mòbil; la piscina i els vehicles, a tots.
+const neToca = x => x.tipus ? llTard(shopJo()).filter(([k]) => llTipus(k) === x.tipus) : x.avisa && !x.avisa() ? [] : x.toca();
 const neBombolla = x => { const n = neToca(x).length; return n ? bombolla(n, x.color, x.t) : ''; };
 const neBombolles = () => NETEJA.map(neBombolla).filter(Boolean).join(' ');
 function neteja() {
   const fets = ui.neFets || {}; // el marcat en esta visita es queda a la llista, per si cal desfer-ho
-  const files = NETEJA.flatMap(x => (x.tipus ? llCoses(shopJo()) : PI_COSES).filter(c => fets[x.k + ' ' + c[0]] || neToca(x).includes(c)).map(([k, nom]) => {
-    const d = x.tipus ? llData(shopJo(), k) : piData(k), hui = d && llFa(d) <= 0, crida = f => ' onclick="' + f + '(\'' + x.k + '\',\'' + k + '\')"';
+  const files = NETEJA.flatMap(x => (x.coses || llCoses(shopJo())).filter(c => fets[x.k + ' ' + c[0]] || neToca(x).includes(c)).map(([k, nom]) => {
+    const d = x.tipus ? llData(shopJo(), k) : x.data(k), hui = d && llFa(d) <= 0, crida = f => ' onclick="' + f + '(\'' + x.k + '\',\'' + k + '\')"';
     return '<div class="row ' + (hui ? 'on' : '') + '"' + (hui ? '' : crida('neFet')) + '><div class="chk" style="border-color:' + x.color + (hui ? ';background:' + x.color : '') + '">' + (hui ? '✓' : '') + '</div><div class="t"><div>' + esc(nom) + '</div><div class="sub">' +
-      (x.tipus ? LL_CASES[shopJo()] : 'Piscina') + ' · ' + (hui ? 'fet hui' : d ? llFaTxt(llFa(d)) : 'encara sense data') + '</div></div>' +
+      (x.tipus ? LL_CASES[shopJo()] : x.t) + ' · ' + (hui ? 'fet hui' : d ? llFaTxt(llFa(d)) : 'encara sense data') + '</div></div>' +
       (hui ? '<button class="btn sec" style="padding:8px 12px;font-size:14px"' + crida('neDesfa') + '>Desfer</button>' : '') + '</div>';
   }));
   return header('Neteja', '') + '<h2 style="margin-top:0">Toca ara</h2>' + (files.length ? files.join('') : '<p class="mut">Tot al dia.</p>') +
@@ -1088,10 +1130,10 @@ function neteja() {
 }
 function neFet(ap, k) {
   (ui.neFets = ui.neFets || {})[ap + ' ' + k] = 1;
-  if (ap === 'piscina') return piFet(k);
+  const x = NETEJA.find(x => x.k === ap); if (x.fet) return x.fet(k);
   llPosa(k, fxISO(fxAvui()), llData(llCasa(), k)); persist(); render(); later();
 }
-function neDesfa(ap, k) { if (ap === 'piscina') piDesfa(k); else llDesfa(k); }
+function neDesfa(ap, k) { (NETEJA.find(x => x.k === ap).desfa || llDesfa)(k); }
 
 // ---------- Despeses compartides ----------
 // Una despesa: text = concepte; dades = { import (en cèntims), paga, per: [per a qui és], data }.
@@ -2862,7 +2904,7 @@ function render(keepFocus) {
   else if (p[0] === 'l' && SIMPLE[p[1]]) h = simple(p[1], SIMPLE[p[1]].t, esMenu(p[1]) ? 'menu' : '');
   else if (p[0] === 'llistes') h = lists();
   else if (p[0] === 'espais') h = espais();
-  else if (p[0] === 'neteja') h = p[1] === 'piscina' ? piscina() : NETEJA.some(x => x.k === p[1]) ? llencols(p[1]) : neteja();
+  else if (p[0] === 'neteja') h = p[1] === 'piscina' ? piscina() : p[1] === 'vehicles' ? VEH.pantalla() : p[1] === 'rumba' ? RUM.pantalla() : NETEJA.some(x => x.k === p[1]) ? llencols(p[1]) : neteja();
   else if (p[0] === 'llencols') h = neteja(); // adreça d'abans: l'usa el widget, com l/piscina
   else if (p[0] === 'rebut' && items[p[1]]) h = rebutForm(p[1], null);
   else if (p[0] === 'f' && FITXES[p[1]]) h = vistaPantalla(p[1]);
