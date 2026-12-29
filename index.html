@@ -1040,13 +1040,14 @@ function piProxima(d, cada) {
 const piTard = ([k, , cada]) => { const d = piData(k); return !d || fxDies(piProxima(d, cada)) <= 0; };
 const piToca = () => PI_COSES.filter(piTard);
 const piUltima = d => d ? 'Última vegada: ' + fxData(d) + ' · ' + llFaTxt(llFa(d)) : 'Encara sense data';
-// L'avís va a les Tasques de qui porta el Poblet (Víc). Com el dels llençols, es calcula i no es guarda.
+// L'avís dins de les Tasques pròpies. Com el dels llençols, es calcula i no es guarda.
 function neTasca(l, ruta, ic, titol, t, data) {
-  if (secOf(l) !== 'tasques' || !esMeua(l) || shopJo() !== 'poblet' || !t.length) return '';
+  if (secOf(l) !== 'tasques' || !esMeua(l) || !t.length) return '';
   return '<div class="row" onclick="go(\'' + ruta + '\')"><div>' + ic + '</div><div class="t"><div>' + titol + '</div><div class="sub neg">' +
     t.map(([k, nom]) => esc(nom) + ' (' + (data(k) ? llFaTxt(llFa(data(k))) : 'sense data') + ')').join(' · ') + '</div></div><b class="cnt" style="background:' + fxColor(-1) + '">' + t.length + '</b></div>';
 }
-const piTasca = l => neTasca(l, 'l/piscina', '🏊', 'Manteniment de la piscina', piToca(), piData);
+// La piscina, només a qui porta el Poblet (Víc).
+const piTasca = l => neTasca(l, 'l/piscina', '🏊', 'Manteniment de la piscina', shopJo() === 'poblet' ? piToca() : [], piData);
 const avisosTasques = l => [llTasca(l), piTasca(l), VEH.tasca(l), RUM.tasca(l)].filter(Boolean);
 // Fila de la piscina i dels vehicles. «Desfer» només si s'ha marcat de veritat (no amb la data de partida d'un vehicle).
 const neFila = (ap, [k, nom], freq, d, toca, txtToca, proxima, marcat) => {
@@ -1070,7 +1071,7 @@ function piFet(k) { piPosa(k, fxISO(fxAvui()), piData(k)); }
 function piDesfa(k) { const i = items['pi-' + k]; if (i) piPosa(k, i.dades.abans || '', ''); }
 
 // ---------- Neteja: vehicles i Rumba ----------
-// Cada cosa: clau, nom, cada quant (n mesos o n dies) i data de partida, la que va dir Víc el 29/12/2026, que val mentre no hi haja item.
+// Cada cosa: clau, nom, cada quant (n mesos o n dies; vic: només avisa a Víc, si no a Víc i a Vero) i data de partida, la que va dir Víc el 29/12/2026, que val mentre no hi haja item.
 // Items de la llista `llista` amb id fix '<pre>-<clau>'; dades com les de la piscina. Es creen la primera vegada que es marquen. Sense data, toca.
 // Els vehicles no tenen res a vore amb el botó Vehicles ni amb el llibre.
 // El mateix dia, uns mesos després; si eixe mes no el té (31 d'agost + 6), l'últim.
@@ -1083,15 +1084,17 @@ function neGrup({ k: ap, t, ic, titol, llista, pre, coses, txtToca }) {
   const data = k => { const i = item(k); return i ? i.dades.data || '' : coses.find(c => c[0] === k)[3]; };
   const proxima = (d, { mesos, dies }) => mesos ? neMesos(d, mesos) : piProxima(d, () => dies);
   const toca = () => coses.filter(([k, , cada]) => { const d = data(k); return !d || fxDies(proxima(d, cada)) <= 0; });
+  // Les que avisen en este mòbil. Totes es veuen i es poden marcar des de l'apartat.
+  const avisen = () => toca().filter(c => shopJo() !== 'fonteta' && !(c[2].vic && shopJo() === 'beni'));
   const posa = (k, data, abans) => {
     const id = pre + '-' + k, n = coses.findIndex(c => c[0] === k);
     mark(Object.assign({ id, llista, seccio: '', notes: '', estat: 0, pos: (n + 1) * 10 }, items[id], { text: coses[n][1], esborrat: 0, dades: { data, abans } }));
     persist(); render(); later();
   };
-  return { coses, data, toca, proxima,
+  return { coses, data, toca, avisen, proxima,
     fet: k => posa(k, fxISO(fxAvui()), data(k)),
     desfa: k => { const i = item(k); if (i) posa(k, i.dades.abans || '', ''); },
-    tasca: l => neTasca(l, 'neteja/' + ap, ic, titol, toca(), data),
+    tasca: l => neTasca(l, 'neteja/' + ap, ic, titol, avisen(), data),
     pantalla: () => header(t, 'neteja') + NE_AJUDA + coses.map(c => {
       const [k, , cada] = c, d = data(k), x = toca().includes(c);
       return neFila(ap, c, cada.mesos ? 'Cada ' + cada.mesos + ' mesos' : 'Cada ' + cada.dies + ' dies', d, x, txtToca, x ? '' : proxima(d, cada), !!item(k));
@@ -1099,11 +1102,10 @@ function neGrup({ k: ap, t, ic, titol, llista, pre, coses, txtToca }) {
 }
 const VEH = { k: 'vehicles', ic: '🧽', t: 'Vehicles', color: '#56616e' }, RUM = { k: 'rumba', ic: '🤖', t: 'Rumba', color: '#4f7a00' };
 Object.assign(VEH, neGrup({ ...VEH, titol: 'Neteja dels vehicles', llista: 'neteja-vehicles', pre: 'nv', txtToca: 'Toca netejar',
-  coses: [['burgman', 'Netejar la Burgman', { mesos: 6 }, '2026-12-29'], ['a3', 'Netejar l\'A3 per dins', { mesos: 4 }, '2026-12-29'], ['mini', 'Netejar el Mini per dins', { mesos: 4 }, '']] }));
+  coses: [['burgman', 'Netejar la Burgman', { mesos: 6, vic: 1 }, '2026-12-29'], ['a3', 'Netejar l\'A3 per dins', { mesos: 4 }, '2026-12-29'], ['mini', 'Netejar el Mini per dins', { mesos: 4 }, '']] }));
 Object.assign(RUM, neGrup({ ...RUM, titol: 'Passar la Rumba', llista: 'neteja-rumba', pre: 'nr', txtToca: 'Toca passar-la',
-  coses: [['quadra', 'Rumba a la quadra', { dies: 7 }, '2026-12-29'], ['cambreta', 'Rumba a la cambreta', { dies: 7 }, '2026-12-29']] }));
-// La quadra i la cambreta són del Poblet: al mòbil de Vero es veuen i es poden marcar, però no avisen.
-RUM.avisa = () => shopJo() !== 'beni';
+  coses: [['quadra', 'Rumba a la quadra', { dies: 7, vic: 1 }, '2026-12-29'], ['cambreta', 'Rumba a la cambreta', { dies: 7, vic: 1 }, '2026-12-29'],
+    ['cambra', 'Rumba a la cambra', { dies: 7, vic: 1 }, ''], ['casa', 'Rumba a la casa', { dies: 7, vic: 1 }, '']] }));
 
 // ---------- Neteja ----------
 // Un sol botó a l'inici amb sis apartats. Els colors de llençols, piscina i vehicles són els mateixos que al widget.
@@ -1113,8 +1115,8 @@ const NETEJA = [
   { k: 'pijames', ic: '👕', t: 'Pijames', tipus: 'pijama', color: '#7b52c4' },
   { k: 'piscina', ic: '🏊', t: 'Piscina', color: '#0b7f95', coses: PI_COSES, toca: piToca, data: piData, fet: piFet, desfa: piDesfa },
   VEH, RUM];
-// El que toca d'un apartat: la roba, de la casa de qui té el mòbil; la piscina i els vehicles, a tots.
-const neToca = x => x.tipus ? llTard(shopJo()).filter(([k]) => llTipus(k) === x.tipus) : x.avisa && !x.avisa() ? [] : x.toca();
+// El que toca d'un apartat: la roba, de la casa de qui té el mòbil; la piscina, a tots; els vehicles i la Rumba, segons avisen().
+const neToca = x => x.tipus ? llTard(shopJo()).filter(([k]) => llTipus(k) === x.tipus) : x.avisen ? x.avisen() : x.toca();
 const neBombolla = x => { const n = neToca(x).length; return n ? bombolla(n, x.color, x.t) : ''; };
 const neBombolles = () => NETEJA.map(neBombolla).filter(Boolean).join(' ');
 function neteja() {
