@@ -1111,9 +1111,8 @@ function despeses() {
   const files = all('despeses').filter(dpValida).sort((a, b) => a.dades.data < b.dades.data ? 1 : a.dades.data > b.dades.data ? -1 : b.pos - a.pos);
   let h = cap + '<div class="dps">' + (ds.length ? ds.map(x => dpFrase(x) + '<b class="' + (x.a === jo ? 'pos' : x.de === jo ? 'neg' : '') + '">' + dpEur(x.n) + '</b>').join('') : files.length ? '<b>Esteu en paus</b>' : 'Encara no hi ha cap despesa') + '</div>' +
     (dpNota ? '<p class="mut" style="text-align:center;margin:0 0 10px">' + esc(dpNota) + '</p>' : '') +
-    '<button class="btn wide" style="margin-top:0" onclick="tqFoto(1)">📷 Foto del tiquet</button>' +
-    '<div class="duo" style="margin-top:8px"><button class="btn sec" onclick="dpNova()">＋ Afegir a mà</button><button class="btn sec" onclick="tqFoto(0)">🖼️ Triar foto</button></div>' +
-    (ds.length ? '<button class="btn sec wide" style="margin-top:8px" onclick="go(\'despesa/saldar\')">🤝 Saldar comptes</button>' : '');
+    '<button class="btn wide" style="margin-top:0" onclick="tqFoto()">📷 Foto del tiquet</button>' +
+    '<button class="btn sec wide" style="margin-top:8px" onclick="dpNova()">＋ Afegir a mà</button>';
   for (const [m, v] of groupBy(files.slice(0, max), i => i.dades.data.slice(0, 7)))
     h += '<h2>' + esc(new Date(m + '-15T12:00').toLocaleDateString('ca', { month: 'long', year: 'numeric' })) + '</h2>' + v.map(dpFila).join('');
   if (files.length > max) h += '<button class="btn sec wide" onclick="ui.dpMes=' + (max + 100) + ';render()">Vore\'n més</button>';
@@ -1125,13 +1124,11 @@ let dpNota = ''; // avís damunt de la llista fins que s'ix de la pantalla
 function dpNova() { go('despesa/nova'); dpFocus(); }
 // El que s'està escrivint viu en ui.dp fins que es guarda o s'ix de la pantalla.
 function despesaForm(id) {
-  const i = items[id], nou = id === 'nova' || id === 'saldar';
+  const i = items[id], nou = id === 'nova';
   if (!nou && (!i || i.esborrat || i.llista !== 'despeses')) return header('Despesa', 'despeses') + '<div class="empty">Esta despesa ja no existix.</div>';
   if (!ui.dp) {
-    const x = dpDeutes()[0], jo = dpJo() || DP_GENT[0], text = c => (c / 100).toFixed(2).replace('.', ',');
-    if (id === 'saldar' && !x) return header('Saldar comptes', 'despeses') + '<div class="empty">Esteu en paus.</div>';
+    const jo = dpJo() || DP_GENT[0], text = c => (c / 100).toFixed(2).replace('.', ',');
     ui.dp = !nou ? { import: text(i.dades.import), text: i.text, paga: i.dades.paga, per: i.dades.per.slice(), data: i.dades.data, tipus: i.dades.tipus }
-      : id === 'saldar' ? { import: text(x.n), text: 'Pagament', paga: x.de, per: [x.a], data: fxISO(new Date()), tipus: 'pagament' }
       : { import: '', text: '', paga: jo, per: DP_GENT.slice(), data: fxISO(new Date()) };
     rdInici(ui.dp, id); dpNota = '';
     if (nou && tqNova) { const foto = tqNova; tqNova = null; tqPosa(ui.dp, foto); }
@@ -1139,7 +1136,7 @@ function despesaForm(id) {
   const f = ui.dp, pag = f.tipus === 'pagament', bot = (on, clic, t) => '<button class="' + (on ? 'act' : '') + '" aria-pressed="' + on + '" onclick="' + clic + '"' + dis + '>' + t + '</button>';
   const dis = f.treballant ? ' disabled' : '';
   const camp = k => ' id="d_' + k + '" value="' + esc(f[k]) + '" oninput="ui.dp.' + k + '=this.value;(ui.dp.tocat=ui.dp.tocat||{}).' + k + '=true' + (k === 'data' ? ';rdAny()' : '') + '"' + dis;
-  return header(pag ? 'Saldar comptes' : nou ? 'Despesa nova' : 'Editar despesa', 'despeses') +
+  return header(pag ? 'Pagament' : nou ? 'Despesa nova' : 'Editar despesa', 'despeses') +
     (pag ? '<p style="text-align:center;margin:0 0 10px"><b>' + dpNom(f.paga) + '</b> paga a <b>' + f.per.map(dpNom).join(' i ') + '</b></p>' : '') + (f.foto ? tqCap(f, dis) : '') +
     '<input inputmode="decimal" placeholder="0,00 €" autocomplete="off" aria-label="Import en euros"' + camp('import') + '>' +
     (pag ? '' : '<label>Què és</label><input placeholder="Sopar, llum, farmàcia…" autocomplete="off"' + camp('text') + '>' +
@@ -1302,14 +1299,14 @@ function tqNoms(text) {
 const tqText = c => (c / 100).toFixed(2).replace('.', ',');
 // Botó de càmera de Despeses. La foto ha d'entrar en el formulari quan canvia la ruta (tqNova).
 let tqNova = null;
-function tqFoto(camera) {
+function tqFoto() { // sempre amb la càmera (Víc 29/12)
   if (!LS.get('privat', null)) {
     if (!senseMetges()) alert('Per a llegir tiquets, este mòbil ha de tindre activada la secció «Metges i escola»: el lector de fotos va amb eixe script.');
     else if (confirm('Per a llegir tiquets, primer has d\'activar el teu Drive en este mòbil. Vols anar-hi ara?')) go('privat');
     return;
   }
   if (ui.dp && ui.dp.treballant) return;
-  triaFitxers(camera, fs => {
+  triaFitxers(1, fs => {
     const x = fs.find(f => /^image\/|^application\/pdf$/.test(f.type) && f.size < 30e6);
     if (!x) { alert('Ha de ser una foto o un PDF de menys de 30 MB.'); return; }
     const foto = { f: x, src: x.type === 'application/pdf' ? '' : URL.createObjectURL(x), estat: 'llegint', altres: [] };
@@ -1347,7 +1344,7 @@ function tqCap(f, dis) { // la part de dalt del formulari quan ve d'una foto
   const x = f.foto, c = dpCentims(f.import);
   const nota = x.estat === 'llegint' ? '🔎 Llegint el tiquet…' : x.estat === 'error' ? 'No s\'ha pogut llegir: ' + x.msg + ' Ompli-ho tu.' : x.falta.length ? 'No he trobat ' + x.falta.join(' ni ') + '. Revisa-ho.' : 'Això és el que he llegit. Revisa l\'import.';
   return '<div style="display:flex;gap:12px;align-items:center;margin-bottom:10px"><div class="pvn" style="margin:0"><div>' + (x.src ? '<img src="' + x.src + '" alt="Foto del tiquet">' : '📕') + '</div></div><div><div class="mut"' + (x.estat === 'error' ? ' style="color:var(--warn)"' : '') + '>' + esc(nota) + '</div>' +
-    '<button class="btn sec" style="margin-top:8px;padding:8px 12px;font-size:14px" onclick="tqFoto(1)"' + dis + '>📷 Una altra foto</button></div></div>' +
+    '<button class="btn sec" style="margin-top:8px;padding:8px 12px;font-size:14px" onclick="tqFoto()"' + dis + '>📷 Una altra foto</button></div></div>' +
     (x.altres.length > 1 ? '<div class="chips" style="margin:0 0 10px;justify-content:center">' + x.altres.map(v => '<button class="' + (v === c ? 'act' : '') + '" onclick="tqImport(' + v + ')"' + dis + '>' + dpEur(v) + '</button>').join('') + '</div>' : '') +
     ((x.noms || []).length > 1 ? '<div class="chips" style="margin:0 0 10px;justify-content:center">' + x.noms.map((v, i) => '<button class="' + (v === f.text ? 'act' : '') + '" onclick="tqNom(' + i + ')"' + dis + '>' + esc(v) + '</button>').join('') + '</div>' : '');
 }
@@ -1402,7 +1399,7 @@ function personals(id) {
   const ara = fxISO(new Date()).slice(0, 7), mes = dpp.mes = dpp.mes || ara, jo = dpJo();
   const files = dpp.d.files.filter(x => String(x.data).slice(0, 7) === mes).sort((a, b) => a.data < b.data ? 1 : a.data > b.data ? -1 : 0);
   const total = files.reduce((s, x) => s + dppCent(x), 0);
-  // La meua part de les compartides d'eixe mes, sense els pagaments per a saldar comptes.
+  // La meua part de les compartides d'eixe mes, sense els pagaments.
   const part = jo ? all('despeses').filter(i => dpValida(i) && i.dades.tipus !== 'pagament' && i.dades.data.slice(0, 7) === mes).reduce((s, i) => s + (dpParts(i.dades)[jo] || 0), 0) : 0;
   const cats = [...groupBy(files, x => x.cat || 'Sense categoria')].map(([k, v]) => [k, v.reduce((s, x) => s + dppCent(x), 0)]).sort((a, b) => b[1] - a[1]);
   return cap + '<div class="dps"><div style="display:flex;align-items:center;justify-content:space-between"><button class="icon" onclick="dppMou(-1)" aria-label="Mes anterior">‹</button><span>' + esc(dppNomMes(mes)) + '</span><button class="icon" onclick="dppMou(1)" aria-label="Mes següent"' + (mes >= ara ? ' style="visibility:hidden"' : '') + '>›</button></div><b>' + dpEur(total) + '</b>' +
