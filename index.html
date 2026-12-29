@@ -1190,8 +1190,9 @@ async function dpGuarda(id) {
 
 // ---------- Categories i anàlisi ----------
 // En anotar una despesa es tria la categoria (dades.cat) en un desplegable, que ja ve amb una proposta.
-const DP_CATS = [...Object.values(SHOPS), 'Bars, restaurants', 'Oci feretes', 'Vols, allotjaments', 'Esport', 'Llum, aigua, internet', 'Assegurances', 'Combustible', 'Manteniment vehicles', 'Escola, extraescolars', 'Farmàcia, salut', 'Perruqueria, higiene', 'Roba', 'Regals', 'Mascotes', 'Altres'];
-const DP_CURTES = { Casa: 'Altres', 'Mobles, casa': 'Altres', 'Reformes, reparacions': 'Altres', Rebuts: 'Llum, aigua, internet', Transport: 'Combustible', 'Gasolina, transport': 'Combustible', Escola: 'Escola, extraescolars', Salut: 'Farmàcia, salut', Oci: 'Altres' }; // els noms curts de les marques i d'abans
+const DP_CATS = [...Object.values(SHOPS), 'Bars, restaurants', 'Oci feretes', 'Vols, allotjaments', 'Esport', 'Llum, aigua, internet', 'Assegurances', 'Combustible', 'Manteniment vehicles', 'Escola, extraescolars', 'Farmàcia, salut', 'Perruqueria, higiene', 'Roba', 'Regals', 'Mascotes'];
+const DP_CURTES = { Rebuts: 'Llum, aigua, internet', Transport: 'Combustible', 'Gasolina, transport': 'Combustible', Escola: 'Escola, extraescolars', Salut: 'Farmàcia, salut' }; // els noms curts de les marques i d'abans
+const DP_FORA = ['Altres', 'Casa', 'Oci', 'Mobles, casa', 'Reformes, reparacions']; // llevades (Víc 29/12): conten com a sense categoria
 const DP_PARAULES = [ // per ordre: guanya la primera
   ['Regals', /\b(regal|reis\b|aniversari)/], ['Manteniment vehicles', /\b(taller\b|mecanic|itv\b|pneumatic|neumatic|rodes\b|canvi d.oli|revisio (del )?(cotxe|moto|furgo))/], ['Transport', /\b(gasoil|gasoli|gasolina|benzina|diesel|combustible)/],
   ['Assegurances', /\b(asseguran|seguro)/], ['Esport', /\b(gimnas|gimnasio|esport|piscina municipal|padel|futbol|ioga|yoga)/],
@@ -1211,7 +1212,7 @@ function dpCatDe(text, qui) {
   const casa = Object.values(SHOPS).find(x => t.includes(normT(x))); if (casa) return casa;
   const abans = all('despeses').filter(i => i.dades && i.dades.cat && normT(i.text) === t).sort((a, b) => b.actualitzat - a.actualitzat)[0]; if (abans && !/^Compra /.test(abans.dades.cat)) return dpCat('', abans.dades.cat, qui);
   const meua = dpp.d && dpp.d.files.find(x => x.cat && normT(x.text) === t); if (meua && !abans && !/^Compra /.test(meua.cat)) return dpCat('', meua.cat, qui);
-  const marca = TQ_MARQUES.find(m => m[0].test(t)); if (marca) return dpCat('', marca[2], qui) || 'Altres';
+  const marca = TQ_MARQUES.find(m => m[0].test(t)); if (marca && marca[2]) return dpCat('', marca[2], qui);
   const par = DP_PARAULES.find(x => x[1].test(t)); if (par) return dpCat('', par[0], qui);
   const dins = (a, b) => a.length > 3 && (' ' + b.replace(/[^a-z0-9]+/g, ' ') + ' ').includes(' ' + a.replace(/[^a-z0-9]+/g, ' ').trim() + ' ');
   const lloc = ls => ls.some(l => all(l).some(x => { const n = normT(x.text); return dins(t, n) || dins(n.replace(/^\(\w+\) ?/, '').split(/[(,.\-]/)[0].trim(), t); }));
@@ -1219,13 +1220,14 @@ function dpCatDe(text, qui) {
 }
 function dpCat(text, cat, qui, compra) { // la guardada; si no n'hi ha, la que toque. «Menjar» és d'abans
   if (!cat && SHOPS[compra]) return SHOPS[compra];
+  if (DP_FORA.includes(cat)) cat = '';
   return cat === 'Supermercat' ? dpSuper(qui) : cat === 'Menjar' ? dpCatDe(text, qui) || 'Bars, restaurants' : DP_CURTES[cat] || cat || dpCatDe(text, qui);
 }
-const dpOpcions = cat => '<option value="">Tria-la…</option>' + DP_CATS.concat(cat && !DP_CATS.includes(cat) ? [cat] : []).map(c => '<option' + (c === cat ? ' selected' : '') + '>' + esc(c) + '</option>').join('');
+const dpOpcions = cat => (cat ? '' : '<option value="" hidden></option>') + DP_CATS.concat(cat && !DP_CATS.includes(cat) ? [cat] : []).map(c => '<option' + (c === cat ? ' selected' : '') + '>' + esc(c) + '</option>').join('');
 // Mentre no es tria a mà, la proposta va canviant amb el que s'escriu.
 function dpCatProposa() { // val per a les compartides (ui.dp) i les personals (dpp.f)
   const f = rdF(), e = $('#d_cat'); if (!f || f.catMeua) return;
-  f.cat = dpCatDe(f.text, f.paga) || dpCat('', f.catFoto, f.paga); if (e) e.value = f.cat;
+  f.cat = dpCatDe(f.text, f.paga) || dpCat('', f.catFoto, f.paga); if (e) e.innerHTML = dpOpcions(f.cat);
 }
 function dpCatTria(v) { const f = rdF(); f.cat = v; f.catMeua = true; }
 const dpCatCamp = (f, dis) => '<label for="d_cat">Categoria</label><select id="d_cat" onchange="dpCatTria(this.value)"' + dis + '>' + dpOpcions(f.cat) + '</select>';
@@ -1294,14 +1296,14 @@ const TQ_MARQUES = [ // [com ix al tiquet (sense accents), nom, categoria person
   [/\bconsum\b/, 'Consum', 'Supermercat', 1], [/\bmercadona\b/, 'Mercadona', 'Supermercat', 1], [/\blidl\b/, 'Lidl', 'Supermercat', 1], [/\bcarrefour\b/, 'Carrefour', 'Supermercat', 1],
   [/\baldi\b/, 'Aldi', 'Supermercat', 1], [/\balcampo\b/, 'Alcampo', 'Supermercat', 1], [/\bmasymas\b/, 'Masymas', 'Supermercat', 1], [/\bdia (retail|%)/, 'Dia', 'Supermercat', 1],
   [/\bcharter\b/, 'Charter', 'Supermercat', 1], [/\beroski\b/, 'Eroski', 'Supermercat', 1], [/\bfamily ?cash\b/, 'Family Cash', 'Supermercat', 1], [/\bsupeco\b/, 'Supeco', 'Supermercat', 1], [/\bherbolario navarro\b/, 'Herbolario Navarro', 'Supermercat', 1], [/\bcostco\b/, 'Costco', 'Supermercat', 1],
-  [/\bikea\b/, 'Ikea', 'Altres'], [/\bleroy ?merlin\b/, 'Leroy Merlin', 'Altres'], [/\bbauhaus\b|\bwerkhaus\b/, 'Bauhaus', 'Altres'], [/\bobramat\b|\bbricomart\b|\bbricoman\b/, 'Obramat', 'Altres'], [/\bted[i1]\b/, 'Tedi', 'Altres'],
-  [/\bjysk\b/, 'Jysk', 'Altres'], [/\bconforama\b/, 'Conforama', 'Altres'], [/\bzara home\b/, 'Zara Home', 'Altres'], [/\bbricodepot\b|\bbrico depot\b/, 'Brico Depôt', 'Altres'], [/\bworten\b/, 'Worten', 'Altres'], [/\bcecotec\b/, 'Cecotec', 'Altres'], [/\bpccomponentes\b/, 'PcComponentes', 'Altres'],
-  [/\bdecathlon\b/, 'Decathlon', 'Esport'], [/\bfnac\b/, 'Fnac', 'Altres'], [/\bcasa del libro\b/, 'Casa del Libro', 'Altres'], [/\bjuguettos\b/, 'Juguettos', 'Regals'], [/\btoy planet\b/, 'Toy Planet', 'Regals'], [/\bflying tiger\b/, 'Flying Tiger', 'Regals'],
-  [/\bamazon\b/, 'Amazon', ''], [/\bel corte ingles\b/, 'El Corte Inglés', ''], [/\bmedia ?markt\b/, 'MediaMarkt', 'Altres'],
+  [/\bikea\b/, 'Ikea', ''], [/\bleroy ?merlin\b/, 'Leroy Merlin', ''], [/\bbauhaus\b|\bwerkhaus\b/, 'Bauhaus', ''], [/\bobramat\b|\bbricomart\b|\bbricoman\b/, 'Obramat', ''], [/\bted[i1]\b/, 'Tedi', ''],
+  [/\bjysk\b/, 'Jysk', ''], [/\bconforama\b/, 'Conforama', ''], [/\bzara home\b/, 'Zara Home', ''], [/\bbricodepot\b|\bbrico depot\b/, 'Brico Depôt', ''], [/\bworten\b/, 'Worten', ''], [/\bcecotec\b/, 'Cecotec', ''], [/\bpccomponentes\b/, 'PcComponentes', ''],
+  [/\bdecathlon\b/, 'Decathlon', 'Esport'], [/\bfnac\b/, 'Fnac', ''], [/\bcasa del libro\b/, 'Casa del Libro', ''], [/\bjuguettos\b/, 'Juguettos', 'Regals'], [/\btoy planet\b/, 'Toy Planet', 'Regals'], [/\bflying tiger\b/, 'Flying Tiger', 'Regals'],
+  [/\bamazon\b/, 'Amazon', ''], [/\bel corte ingles\b/, 'El Corte Inglés', ''], [/\bmedia ?markt\b/, 'MediaMarkt', ''],
   [/\bzara\b/, 'Zara', 'Roba'], [/\bprimark\b/, 'Primark', 'Roba'], [/\bkiabi\b/, 'Kiabi', 'Roba'], [/\blefties\b/, 'Lefties', 'Roba'], [/\bh ?& ?m\b/, 'H&M', 'Roba'], [/\bc&a\b/, 'C&A', 'Roba'], [/\bpull ?& ?bear\b/, 'Pull&Bear', 'Roba'], [/\bstradivarius\b/, 'Stradivarius', 'Roba'], [/\bbershka\b/, 'Bershka', 'Roba'], [/\bsprinter\b/, 'Sprinter', 'Esport'],
   [/\bmiscota\b/, 'Miscota', 'Mascotes'], [/\bkiwoko\b/, 'Kiwoko', 'Mascotes'], [/\btiendanimal\b/, 'Tiendanimal', 'Mascotes'], [/\bcorreos\b/, 'Correos', ''], [/\bdruni\b/, 'Druni', 'Perruqueria, higiene'], [/\bprimor\b/, 'Primor', 'Perruqueria, higiene'], [/\bsephora\b/, 'Sephora', 'Perruqueria, higiene'],
   [/\bburger king\b/, 'Burger King', 'Bars, restaurants'], [/\bmc ?donald'?s?\b/, 'McDonald\'s', 'Bars, restaurants'], [/\btelepizza\b/, 'Telepizza', 'Bars, restaurants'], [/\bstarbucks\b/, 'Starbucks', 'Bars, restaurants'],
-  [/\brepsol\b/, 'Repsol', 'Transport'], [/\bcepsa\b|\bmoeve\b/, 'Cepsa', 'Transport'], [/\bballenoil\b/, 'Ballenoil', 'Transport'], [/\bplenoil\b|\bplenergy\b/, 'Plenergy', 'Transport'], [/\bgalp\b/, 'Galp', 'Transport'], [/\brenfe\b/, 'Renfe', 'Altres'], [/\bnorauto\b/, 'Norauto', 'Manteniment vehicles'],
+  [/\brepsol\b/, 'Repsol', 'Transport'], [/\bcepsa\b|\bmoeve\b/, 'Cepsa', 'Transport'], [/\bballenoil\b/, 'Ballenoil', 'Transport'], [/\bplenoil\b|\bplenergy\b/, 'Plenergy', 'Transport'], [/\bgalp\b/, 'Galp', 'Transport'], [/\brenfe\b/, 'Renfe', ''], [/\bnorauto\b/, 'Norauto', 'Manteniment vehicles'],
   [/\bfarmacia\b/, 'Farmàcia', 'Salut']
 ];
 // El logotip sovint no es llig, però el NIF de l'empresa ix en tots els tiquets.
