@@ -211,6 +211,12 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) sync
 window.addEventListener('online', sync);
 window.addEventListener('focus', sync);
 setInterval(() => { if (!document.hidden) sync(); }, 30000);
+// Sense este permís, el navegador pot esborrar les dades de l'app (també la connexió) quan falta espai o fa temps que no s'usa.
+let protegit = null; // null: el navegador no ho sap dir
+async function protegix() {
+  if (!cfg.key || !navigator.storage || !navigator.storage.persist) return;
+  try { protegit = await navigator.storage.persisted() || await navigator.storage.persist(); } catch (e) { }
+}
 
 // ---------- Utilitats ----------
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -2764,6 +2770,7 @@ function config() {
     '<label>Clau</label><input id="c_key" value="' + esc(cfg.key) + '">' +
     '<button class="btn wide" onclick="saveCfg()">Guardar i sincronitzar</button>' +
     '<p class="mut" style="margin-top:20px">' + Object.values(items).filter(i => !i.esborrat).length + ' elements en aquest mòbil · ' + Object.keys(pending).length + ' canvis pendents d\'enviar.</p>' +
+    (protegit === null ? '' : '<p class="mut">' + (protegit ? '✓ Les dades de l\'app estan protegides en este mòbil.' : '⚠️ El navegador podria esborrar les dades de l\'app en este mòbil. Obri-la sempre des de la icona de la pantalla d\'inici.') + '</p>') +
     '<button class="btn sec wide" onclick="resync()">Tornar a baixar-ho tot</button>' +
     (joK() === 'vic' && cfg.url ? convidaHtml('virtudes') + convidaHtml('vero') : '') +
     (cfg.url && !convidat() ? (joK() === 'vic' ? '<h2>Un altre mòbil teu o de Vero</h2>' : '') + '<button class="btn sec wide" onclick="copyLink()">Copiar l\'enllaç per connectar un altre aparell</button><p class="mut">Envia\'l només a qui ha de fer servir l\'app: porta la clau dins.</p>' : '') +
@@ -2838,7 +2845,7 @@ function connecta(text) {
     if (script.test(v('pu')) && v('pk')) LS.set('privat', { url: v('pu'), key: v('pk'), fulls: fpLlista(), renda: false });
   }
   else if (convidat()) { localStorage.removeItem('dt_jo'); localStorage.removeItem('dt_privat'); } // era d'un convidat i ara es connecta amb l'enllaç general
-  cfg = { url: u, key: k }; LS.set('cfg', cfg); since = 0; persist(); return true;
+  cfg = { url: u, key: k }; LS.set('cfg', cfg); since = 0; persist(); protegix(); return true;
 }
 function connectaDesDeEnllac() {
   const m = location.hash.match(/^#\/?connecta\?(.*)$/); if (!m) return;
@@ -2882,7 +2889,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
     document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update(); });
   });
 }
-render(); showStatus(); sync();
+render(); showStatus(); sync(); protegix();
 </script>
 </body>
 </html>
