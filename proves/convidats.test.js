@@ -6,20 +6,26 @@ const { inspect } = require('util');
 function full() {
   const files = [];
   return { files, getLastRow: () => files.length, setFrozenRows() {}, setName() {}, deleteRow(n) { files.splice(n - 1, 1); },
-    getRange: (f, c, n, m) => ({ setNumberFormat() {}, getValues: () => Array.from({ length: n }, (_, i) => Array.from({ length: m }, (_, j) => (files[f - 1 + i] || [])[c - 1 + j] ?? '')),
+    getRange: (f, c, n, m) => ({ setNumberFormat() {}, setValue(v) { files[f - 1][c - 1] = String(v).replace(/^'/, ''); }, getValues: () => Array.from({ length: n }, (_, i) => Array.from({ length: m }, (_, j) => (files[f - 1 + i] || [])[c - 1 + j] ?? '')),
       setValues(v) { v.forEach((r, i) => { const d = files[f - 1 + i] = files[f - 1 + i] || []; r.forEach((x, j) => { assert(!(typeof x === 'string' && /^[=+]/.test(x)), 'fórmula: ' + x); d[c - 1 + j] = typeof x === 'string' && x[0] === "'" ? x.slice(1) : x; }); }); return { setFontWeight() {} }; } }) };
 }
 function carrega(fitxer, canvia) {
   const props = { CLAU: 'general' }, items = full(), creats = []; let n = 0; items.files.push(['id']);
-  const ctx = { Date, JSON, Logger: { log() {} }, PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = v; } }) },
+  // La carpeta de la renda i el lector de fotos.
+  const fotos = {}, carpetes = {}, it = a => ({ hasNext: () => a.length > 0, next: () => a.shift() });
+  const carpeta = nom => carpetes[nom] = { nom, fs: [], subs: [], isTrashed: () => false, getUrl: () => 'https://drive.google.com/' + nom, getFoldersByName: x => it(carpetes[nom].subs.filter(s => s.nom === x)), createFolder: x => { const s = carpeta(x); carpetes[nom].subs.push(s); return s; },
+    createFile(b) { const id = 'tiquet' + String(++n).padStart(25, '0'), f = { nom: b.nom, getSize: () => b.bytes.length, getUrl: () => 'https://drive.google.com/file/d/' + id }; fotos[id] = f; carpetes[nom].fs.push(f); return f; } };
+  const temporals = [];
+  const ctx = { Date, JSON, DriveApp: { getFolderById: x => carpetes[x] || carpeta(x), getFileById: x => fotos[x] }, DocumentApp: { openById: () => ({ getBody: () => ({ getText: () => 'BAR PEPE\n28/12/2026\nTOTAL 9,30' }) }) },
+    Drive: { Files: { create: () => { temporals.push(1); return { id: 'doc' }; }, remove: () => temporals.pop() } }, Logger: { log() {} }, PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = v; } }) },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }), getUserLock: () => ({ waitLock() {}, releaseLock() {} }) },
-    Utilities: { getUuid: () => 'uuid-' + (++n) + '-' + 'x'.repeat(20), parseDate: d => new Date(d + 'T12:00'), formatDate: d => d.toISOString().slice(0, 10) }, Session: { getScriptTimeZone: () => 'Europe/Madrid' },
+    Utilities: { base64Decode: x => Buffer.from(x, 'base64'), newBlob: (bytes, tipus, nom) => ({ nom, bytes, getBytes: () => bytes, setName(x) { this.nom = x; } }), getUuid: () => 'uuid-' + (++n) + '-' + 'x'.repeat(20), parseDate: d => new Date(d + 'T12:00'), formatDate: d => d.toISOString().slice(0, 10) }, Session: { getScriptTimeZone: () => 'Europe/Madrid' },
     ContentService: { MimeType: {}, createTextOutput: t => ({ t, setMimeType() { return this; } }) },
     SpreadsheetApp: { flush() {}, getActive: () => ({ getSheetByName: () => items, insertSheet: () => items }),
-      create(nom) { const sh = full(), b = { nom, getId: () => nom, getUrl: () => 'https://docs.google.com/x', setSpreadsheetTimeZone() {}, getSpreadsheetTimeZone: () => 'Europe/Madrid', getSheets: () => [sh], getSheetByName: x => x === 'Despeses' ? sh : null, sh }; sh.getParent = () => b; creats.push(b); return b; },
+      create(nom) { const sh = full(), b = { nom, getId: () => nom, getUrl: () => 'https://docs.google.com/x', setSpreadsheetTimeZone() {}, getSpreadsheetTimeZone: () => 'Europe/Madrid', fulls: { Despeses: sh }, getSheets: () => Object.values(b.fulls), getSheetByName: x => b.fulls[x] || null, insertSheet: x => { const s = full(); s.getParent = () => b; return b.fulls[x] = s; }, sh }; sh.getParent = () => b; creats.push(b); return b; },
       openById: id => creats.find(b => b.nom === id) || { getSpreadsheetTimeZone: () => 'Europe/Madrid', getSheetByName: p => ({ getDataRange: () => ({ getValues: () => [[p, 1]] }) }) } } };
   vm.createContext(ctx); vm.runInContext(canvia(fs.readFileSync(path.join(__dirname, '../apps-script', fitxer), 'utf8')), ctx);
-  return { ctx, props, items, creats, post: cos => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(cos) } }).t) };
+  return { ctx, props, items, creats, carpetes, temporals, post: cos => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(cos) } }).t) };
 }
 let t = 1; const it = (id, llista, dades, mes) => Object.assign({ id, llista, text: id, dades: dades || {}, actualitzat: ++t }, mes);
 
@@ -52,12 +58,12 @@ const r2 = vir([], des + 1); assert(r2.items.some(i => i.id === 't2' && i.esborr
 
 // ---------- Script privat ----------
 const B = carrega('Privat.gs', x => x.replace('var FULLS = [];', "var FULLS = [{ clau: 'mora', nom: 'Mora', llibre: 'L', pestanya: 'Mora' }, { clau: 'cb', nom: 'CB', llibre: 'L', pestanya: 'CB' }, { clau: 'altre', nom: 'Altre', llibre: 'L', pestanya: 'Altre' }];")
-  .replace('var CONVIDATS = {};', "var CONVIDATS = { virtudes: { nom: 'Virtudes', fulls: ['mora', 'cb'] }, vero: { nom: 'Vero', fulls: ['mora'] } };").replace("var RENDA = '';", "var RENDA = 'renda';"));
+  .replace('var CONVIDATS = {};', "var CONVIDATS = { virtudes: { nom: 'Virtudes', fulls: ['mora', 'cb'], renda: true, foto: true }, vero: { nom: 'Vero', fulls: ['mora'] } };").replace("var RENDA = '';", "var RENDA = 'renda';"));
 const k2 = B.post({ key: 'general', accio: 'convida', qui: 'virtudes' }).clau, fa = cos => B.post(Object.assign({ key: k2 }, cos));
 assert.deepEqual(fa({}).grups, []); assert.deepEqual(fa({}).fulls.map(f => f.clau), ['mora', 'cb']);
 assert.equal(fa({ accio: 'full', clau: 'mora' }).files[0][0], 'Mora'); assert.equal(fa({ accio: 'full', clau: 'altre' }).ok, false);
-for (const accio of ['llig', 'guarda', 'convida', 'qualsevol']) assert.equal(fa({ accio, qui: 'virtudes' }).error, 'permis');
-assert.equal(fa({ accio: 'renda' }).renda, false);
+for (const accio of ['guarda', 'convida', 'qualsevol']) assert.equal(fa({ accio, qui: 'virtudes' }).error, 'permis');
+assert.deepEqual([fa({}).renda, fa({}).lector], [true, true]);
 // Vero: només Mora, mai CB ni els documents.
 const k3 = B.post({ key: 'general', accio: 'convida', qui: 'vero' }).clau, ve = cos => B.post(Object.assign({ key: k3 }, cos));
 assert(k3 && k3 !== k2); assert.deepEqual(ve({}).fulls.map(f => f.clau), ['mora']); assert.deepEqual(ve({}).grups, []);
@@ -70,6 +76,17 @@ assert.deepEqual(seues.despeses.map(x => x.id), ['devirtudes']); assert.equal(se
 assert.deepEqual(B.post({ key: 'general', accio: 'despeses' }).despeses.map(x => x.id), ['devicvic']);
 assert.deepEqual(B.creats.map(b => b.nom), ['Despeses personals (DomesTIC)', 'Despeses personals de Virtudes (DomesTIC)']);
 assert.equal(B.post({ key: 'mala' }).error, 'clau');
+// Renda: els tiquets de Virtudes van a la carpeta de l'amo amb el seu nom. Ella només rep els seus, sense enllaços; Vero, res.
+const foto = n => ({ tipus: 'image/jpeg', dades: Buffer.alloc(n, 1).toString('base64') }), marca = (id, text) => ({ id, data: '2026-12-26', import: 5, text });
+B.post({ key: 'general', accio: 'renda', marca: marca('devicvic', 'Secret de Víc'), foto: foto(3) });
+const sv = fa({ accio: 'renda', marca: marca('devirtudes', 'Gafes'), foto: foto(4) });
+assert.deepEqual(sv.renda.map(x => [x.id, x.tiquets]), [['devirtudes', ['guardat']]]); assert(!/google|Secret/.test(JSON.stringify(sv))); assert.deepEqual(sv.altres, []);
+assert.equal(fa({ accio: 'renda', lleva: 'devicvic' }).renda.length, 1);
+assert.deepEqual(B.carpetes['Factures 2026'].fs.map(f => f.nom), ['2026-12-26 Secret de Víc 5€.jpg', '2026-12-26 Virtudes - Gafes 5€.jpg']);
+const rv = B.post({ key: 'general', accio: 'renda' }); assert.deepEqual(rv.renda.map(x => x.id), ['devicvic']);
+assert.deepEqual(rv.altres.map(g => [g.nom, g.renda.map(x => x.text)]), [['Virtudes', ['Gafes']]]); assert(/drive\.google/.test(rv.altres[0].renda[0].tiquets[0]));
+assert.equal(ve({ accio: 'renda' }).renda, false); assert.deepEqual([ve({}).renda, ve({}).lector], [false, false]);
+assert(/TOTAL/.test(fa(Object.assign({ accio: 'llig' }, foto(3))).text)); assert.equal(B.temporals.length, 0);
 // «Fet» en un missatge de Mora: només l'amo, només eixa casella, i res si la reserva no és clara.
 const mora = [['Data entrada', 'Data eixida', 'Missatge', 'Núm. reserva', 'Revisar'], [new Date('2099-01-01T12:00'), new Date('2099-01-03T12:00'), 'NO', 55, 'Nova'], [new Date('2099-01-08T12:00'), new Date('2099-01-09T12:00'), '', '', ''], [new Date('2099-02-01T12:00'), new Date('2099-02-03T12:00'), 'NO', 7], [new Date('2099-02-01T12:00'), new Date('2099-02-03T12:00'), 'NO', 7]], escrits = [];
 B.ctx.SpreadsheetApp.openById = () => ({ getSpreadsheetTimeZone: () => 'Europe/Madrid', getSheetByName: () => ({ getDataRange: () => ({ getValues: () => mora }), getRange: (f, c) => ({ setValue: v => { escrits.push([f, c, v]); mora[f - 1][c - 1] = v; } }) }) });
