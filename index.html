@@ -155,7 +155,7 @@ let syncing = false, syncAgain = false, lastErr = '', syncTimer = null;
 function persist() { LS.set('items', items); LS.set('pending', pending); LS.set('since', since); }
 function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
 function all(llista) {
-  return Object.values(items).filter(i => i.llista === llista && !i.esborrat).sort((a, b) => (a.pos - b.pos) || a.text.localeCompare(b.text));
+  return Object.values(items).filter(i => i.llista === llista && !i.esborrat && !(i.dades && i.dades.traspas)).sort((a, b) => (a.pos - b.pos) || a.text.localeCompare(b.text));
 }
 function save(it) {
   it.actualitzat = Date.now();
@@ -190,7 +190,7 @@ async function sync() {
     lastErr = navigator.onLine ? (e.message || 'Error de connexió') : 'Sense connexió';
   }
   syncing = false; showStatus();
-  if (!lastErr) { convidatFulls(); periodiques(); }
+  if (!lastErr) { convidatFulls(); periodiques(); aplicaTraspassos(); }
   if (syncAgain) { syncAgain = false; sync(); }
 }
 function showStatus() {
@@ -287,7 +287,7 @@ function periodiques(hui) {
 // i només els deixen canviar la seua compra, les seues Tasques i Converses i les seues despeses personals. Ací només
 // es trien els botons i les pantalles. La resta (fulles, Mora, CB i el que els compartixen) és de només lectura.
 const CONVIDATS = {
-  virtudes: { rutes: /^$|^compra$|^compra\/fonteta(?!\/passar)|^personals|^(tasques|converses)$|^l\/(tasques|converses)-virtudes$|^edit\/|^f\/(cases|vehicles)$|^meu\/(mora|cb)(\/|$)|^config$/ }
+  virtudes: { rutes: /^$|^compra$|^compra\/fonteta|^personals|^(tasques|converses)$|^l\/(tasques|converses)-virtudes$|^edit\/|^f\/(cases|vehicles)$|^meu\/(mora|cb)(\/|$)|^config$/ }
 };
 const convidat = () => CONVIDATS[joK()] || null;
 const potEditar = i => !convidat() || i.llista === shopJo() || i.llista === 'tendes' || esMeua(i.llista);
@@ -399,6 +399,9 @@ const shopJo = () => SHOP_DE[joK()] || '';
 const passatDe = i => i.estat > 0 && i.dades && i.dades.passat ? '<div class="sub passat">↪️ Passat per ' + esc(dpNom(i.dades.passat)) + '</div>' : '';
 function sensePassat(i) { if (i.dades && i.dades.passat) { i.dades = Object.assign({}, i.dades); delete i.dades.passat; } }
 const shopAltra = s => Object.keys(SHOPS).find(k => k !== s);
+// A on es pot passar la compra: cadascú a qualsevol dels altres dos (Víc Poblet, Vero Beni, Virtudes Fonteta).
+const destinsPas = s => Object.keys(SHOPS).filter(k => k !== s);
+const destiPas = s => { const ds = destinsPas(s); return ds.includes(ui.pasA) ? ui.pasA : ds[0]; };
 const amoShop = s => dpNom(Object.keys(SHOP_DE).find(k => SHOP_DE[k] === s));
 function compraQui() {
   return header('Compra', '') + '<div class="lock"><p><b>De qui és este mòbil?</b></p><p class="mut">Cadascú veu només la seua compra.</p><div class="duo">' +
@@ -406,26 +409,41 @@ function compraQui() {
 }
 // «Passar compra a…»: tries productes de la teua llista pendent i van a la de l'altra persona.
 function shopPassar(s) {
-  const t = shopAltra(s), p = pend(s), sel = ui.pas || (ui.pas = {});
-  let h = header('Passar a ' + SHOPS[t], 'compra/' + s);
+  const t = destiPas(s), ds = destinsPas(s), p = pend(s), sel = ui.pas || (ui.pas = {});
+  let h = header(ds.length > 1 ? 'Passar compra' : 'Passar a ' + SHOPS[t], 'compra/' + s);
+  if (ds.length > 1) h += '<p class="mut">A qui?</p><div class="tabs">' + ds.map(k => '<button class="' + (k === t ? 'act' : '') + '" onclick="ui.pasA=\'' + k + '\';render()">' + esc(amoShop(k)) + '</button>').join('') + '</div>';
   if (!p.length) return h + '<div class="empty">No tens res pendent per passar.</div>';
   const n = p.filter(i => sel[i.id]).length;
   h += '<p class="mut">Tria què vols passar a la llista de ' + esc(amoShop(t)) + '. Deixaran d\'estar a la teua.</p>';
   for (const [sec, arr] of bySec(p)) h += '<h2>' + esc(sec) + '</h2>' + arr.map(i => '<div class="row ' + (sel[i.id] ? 'on' : '') + '" onclick="ui.pas[\'' + i.id + '\']=!ui.pas[\'' + i.id + '\'];render()"><div class="chk">' + (sel[i.id] ? '✓' : '') + '</div><div class="t"><div>' + esc(i.text) + '</div>' + (tendaOf(i) ? '<div class="sub">' + esc(tendaOf(i)) + '</div>' : '') + '</div></div>').join('');
   return h + '<button class="btn wide" ' + (n ? '' : 'disabled ') + 'onclick="passaCompra(\'' + s + '\')">Passar ' + n + ' a ' + SHOPS[t] + '</button>';
 }
+const marca = i => { i.actualitzat = Date.now(); items[i.id] = i; pending[i.id] = JSON.parse(JSON.stringify(i)); };
+// Posa el producte a la llista t, amb la mateixa tenda, sense duplicar-lo i amb la nota «Passat per …».
+function posaA(t, i, qui, id) {
+  const ja = all(t).find(x => clauIng(x.text) === clauIng(i.text)), d = { tenda: tendaOf(i), passat: qui };
+  if (ja) { ja.estat = 1; ja.dades = Object.assign({}, ja.dades, d); marca(ja); }
+  else create(t, i.text, Object.assign({ estat: 1, seccio: i.seccio, notes: i.notes, dades: d }, id ? { id } : {}));
+}
 function passaCompra(s) {
-  const t = shopAltra(s), sel = ui.pas || {}, tria = pend(s).filter(i => sel[i.id]);
+  const t = destiPas(s), sel = ui.pas || {}, tria = pend(s).filter(i => sel[i.id]);
   for (const i of tria) {
-    const ja = all(t).find(x => clauIng(x.text) === clauIng(i.text));
-    if (ja) { ja.estat = 1; ja.dades = Object.assign({}, ja.dades, { tenda: tendaOf(i), passat: dpJo() }); ja.actualitzat = Date.now(); items[ja.id] = ja; pending[ja.id] = JSON.parse(JSON.stringify(ja)); }
-    else {
-      create(t, i.text, { estat: 1, seccio: i.seccio, notes: i.notes, dades: { tenda: tendaOf(i), passat: dpJo() } });
-    }
-    i.estat = 0; sensePassat(i); i.actualitzat = Date.now(); items[i.id] = i; pending[i.id] = JSON.parse(JSON.stringify(i));
+    // La clau de Virtudes només pot escriure la seua llista: hi deixa un «traspàs» que aplica el mòbil de Víc o Vero.
+    if (convidat()) create(s, i.text, { id: 'tr-' + uid(), seccio: i.seccio, notes: i.notes, dades: { traspas: t, tenda: tendaOf(i), passat: joK() } });
+    else posaA(t, i, joK());
+    i.estat = 0; sensePassat(i); marca(i);
   }
   ui.pas = {}; persist(); later(); go('compra/' + s);
 }
+// En el mòbil de Víc o Vero, després de cada sincronització: aplica els traspassos que ha deixat Virtudes.
+// L'id del producte nou ve del traspàs, així que si els dos mòbils l'apliquen alhora no es duplica.
+function aplicaTraspassos() {
+  if (convidat()) return;
+  const trs = Object.values(items).filter(i => !i.esborrat && i.dades && SHOPS[i.dades.traspas] && i.llista === shopDeJo(i.dades.passat));
+  for (const tr of trs) { posaA(tr.dades.traspas, tr, tr.dades.passat, 'pas-' + tr.id); tr.esborrat = 1; marca(tr); }
+  if (trs.length) { persist(); later(); }
+}
+const shopDeJo = k => SHOP_DE[k] || '';
 const tendaOf = i => (i.dades && i.dades.tenda) || '';
 const pend = s => all(s).filter(i => i.estat > 0);
 function shopMenu(s) {
@@ -434,7 +452,7 @@ function shopMenu(s) {
   return header(SHOPS[s], '') + '<div class="grid">' +
     t('compra/' + s + '/afegir', '📝', 'Llista de la compra', p.length ? '<b class="cnt">' + p.length + '</b>' : '').replace('class="tile"', 'class="tile ample"') +
     tendes().map(n => { const k = p.filter(i => tendaOf(i) === n).length; const b = t('compra/' + s + '/t/' + n, logo(n), n, k ? bombolla(k, colorTenda(n), n) : ''); return k ? b.replace('class="tile"', 'class="tile verd"') : b; }).join('') + '</div>' +
-    (p.length && !convidat() ? '<button class="btn sec wide" onclick="ui.pas={};go(\'compra/' + s + '/passar\')">↪️ Passar compra a ' + esc(amoShop(shopAltra(s))) + '</button>' : '') +
+    (p.length ? '<button class="btn sec wide" onclick="ui.pas={};ui.pasA=\'\';go(\'compra/' + s + '/passar\')">↪️ Passar compra a ' + destinsPas(s).map(amoShop).map(esc).join(' o ') + '</button>' : '') +
     '<button class="btn sec wide" onclick="go(\'compra/' + s + '/nova-tenda\')">➕ Afegir una altra tenda</button>';
 }
 function novaTendaForm(s) {
