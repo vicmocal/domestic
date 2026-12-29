@@ -351,7 +351,8 @@ function home() {
   const np = n('poblet'), nb = n('beni');
   const pend = l => all(l).filter(i => !i.estat).length;
   return '<header class="inici"><h1>Domes<b>TIC</b> <small>El Poblet</small></h1><button class="icon" onclick="go(\'config\')" aria-label="Configuració">⚙︎</button></header>' +
-    (!cfg.url ? '<div class="note" style="margin-bottom:16px"><b>Connecta aquest aparell</b><p class="mut" style="margin:6px 0 10px">Enganxa ací l\'enllaç de connexió que t\'han passat.</p><div class="add"><input id="enllac" placeholder="https://vicmocal.github.io/domestic/#connecta…" autocomplete="off"><button class="btn" onclick="enganxaEnllac()">Connectar</button></div></div>' : '') +
+    (!cfg.url ? '<div class="note" style="margin-bottom:16px"><b>Connecta aquest aparell</b><p class="mut" style="margin:6px 0 10px">Enganxa ací l\'enllaç de connexió que t\'han passat.</p><div class="add"><input id="enllac" placeholder="https://vicmocal.github.io/domestic/#connecta…" autocomplete="off"><button class="btn" onclick="enganxaEnllac()">Connectar</button></div>' +
+      (potGuardar() ? '<button class="btn sec wide" style="margin-top:10px" onclick="recuperaConnexio(true)">Recuperar la connexió guardada</button>' : '') + '</div>' : '') +
     (convidat() ? iniciConvidat() : iniciGeneral(t));
 }
 function iniciGeneral(t) {
@@ -2772,6 +2773,8 @@ function config() {
     '<p class="mut" style="margin-top:20px">' + Object.values(items).filter(i => !i.esborrat).length + ' elements en aquest mòbil · ' + Object.keys(pending).length + ' canvis pendents d\'enviar.</p>' +
     (protegit === null ? '' : '<p class="mut">' + (protegit ? '✓ Les dades de l\'app estan protegides en este mòbil.' : '⚠️ El navegador podria esborrar les dades de l\'app en este mòbil. Obri-la sempre des de la icona de la pantalla d\'inici.') + '</p>') +
     '<button class="btn sec wide" onclick="resync()">Tornar a baixar-ho tot</button>' +
+    (cfg.key && !convidat() && potGuardar() ? '<h2>Si s\'esborra l\'historial</h2><p class="mut">Guarda la connexió amb les contrasenyes del mòbil, i es podrà recuperar encara que s\'esborren les dades del navegador.</p>' +
+      '<button class="btn sec wide" onclick="guardaConnexio()">Guardar la connexió</button><button class="btn sec wide" onclick="comprovaConnexio()">Comprovar-ho</button>' + (ui.clauMsg ? '<p class="mut">' + ui.clauMsg + '</p>' : '') : '') +
     (joK() === 'vic' && cfg.url ? convidaHtml('virtudes') + convidaHtml('vero') : '') +
     (cfg.url && !convidat() ? (joK() === 'vic' ? '<h2>Un altre mòbil teu o de Vero</h2>' : '') + '<button class="btn sec wide" onclick="copyLink()">Copiar l\'enllaç per connectar un altre aparell</button><p class="mut">Envia\'l només a qui ha de fer servir l\'app: porta la clau dins.</p>' : '') +
     (senseMetges() ? '<button class="btn sec wide" onclick="go(\'privat\')">El meu Drive</button><p class="mut">Per a llegir tiquets i per a les despeses personals.</p>' : '') +
@@ -2791,7 +2794,7 @@ function render(keepFocus) {
   if (dragging) return;
   espaisCfg(); menusCfg(); llistesCfg();
   const r = location.hash.replace(/^#\/?/, '');
-  if (r !== lastRoute) { vistaTanca(true); ui.web = undefined; ui.q = ''; ui.grup = ''; ui.editing = false; ui.rbGrup = ui.rbText = ui.rbImport = ui.rbData = ui.rbNotes = ui.dp = ui.dpMes = ui.fc = ui.ll = ui.llCasa = ui.convit = undefined; lastRoute = r; window.scrollTo(0, 0); }
+  if (r !== lastRoute) { vistaTanca(true); ui.web = undefined; ui.q = ''; ui.grup = ''; ui.editing = false; ui.rbGrup = ui.rbText = ui.rbImport = ui.rbData = ui.rbNotes = ui.dp = ui.dpMes = ui.fc = ui.ll = ui.llCasa = ui.convit = ui.clauMsg = undefined; lastRoute = r; window.scrollTo(0, 0); }
   if (r !== 'privat') pvTanca();
   if (r !== 'despeses' && r !== 'despesa/nova') dpNota = '';
   if (p0(r) !== 'personals' && !(r === 'analisi' && an.jo)) dppTanca();
@@ -2872,6 +2875,37 @@ function enganxaMora() {
   const v = ($('#enllacMora').value || '').trim(), i = v.indexOf('mora?'), e = i < 0 ? 'Això no sembla l\'enllaç de Mora.' : connectaMora(v.slice(i + 5));
   if (e) alert(e); else go('');
 }
+// Esborrar les galetes de Chrome esborra també la connexió, però no les contrasenyes: el gestor de contrasenyes en guarda una còpia.
+const potGuardar = () => !!(window.PasswordCredential && navigator.credentials);
+async function guardaConnexio() {
+  const nom = joK() ? dpNom(joK()) : '', dades = { u: cfg.url, k: cfg.key, jo: joK(), qui: LS.get('qui', ''), convidada: LS.get('convidada', null) };
+  try {
+    await navigator.credentials.store(new PasswordCredential({ id: 'DomesTIC' + (nom ? ' ' + nom : ''), name: 'Connexió de DomesTIC', password: JSON.stringify(dades) }));
+    ui.clauMsg = 'Si el mòbil t\'ha preguntat si volies guardar la contrasenya i has dit que sí, ja està. Prem «Comprovar-ho» per a estar-ne segur.';
+  } catch (e) { ui.clauMsg = 'Este mòbil no ha deixat guardar-la.'; }
+  render();
+}
+async function llegeixConnexio(mediation) {
+  try {
+    const c = await navigator.credentials.get({ password: true, mediation }), d = c && JSON.parse(c.password);
+    return d && /^https:\/\/script\.google\.com\//.test(d.u) && d.k ? d : null;
+  } catch (e) { return null; }
+}
+async function comprovaConnexio() {
+  const d = await llegeixConnexio('required');
+  ui.clauMsg = !d ? 'No s\'ha trobat cap connexió guardada.' : d.k !== cfg.key || d.u !== cfg.url ? 'La que hi ha guardada és d\'una altra connexió. Torna-la a guardar.' : '✓ La connexió està guardada.';
+  render();
+}
+async function recuperaConnexio(aMa) {
+  if (cfg.key || !potGuardar()) return;
+  const d = await llegeixConnexio(aMa ? 'required' : 'optional');
+  if (cfg.key) return; // mentrestant han enganxat l'enllaç
+  if (!d) { if (aMa) alert('No s\'ha trobat cap connexió guardada en este mòbil. Demana l\'enllaç de connexió.'); return; }
+  if (d.jo && !CONVIDATS[d.jo]) LS.set('jo', d.jo);
+  if (d.qui) LS.set('qui', d.qui);
+  if (d.convidada) LS.set('convidada', d.convidada);
+  connecta(new URLSearchParams({ u: d.u, k: d.k }).toString()); render(); sync();
+}
 function enganxaEnllac() {
   const v = ($('#enllac').value || '').trim(); const i = v.indexOf('connecta?');
   if (i < 0) { alert('Això no sembla l\'enllaç de connexió.'); return; }
@@ -2889,7 +2923,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
     document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update(); });
   });
 }
-render(); showStatus(); sync(); protegix();
+render(); showStatus(); sync(); protegix(); recuperaConnexio();
 </script>
 </body>
 </html>
