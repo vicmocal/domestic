@@ -943,9 +943,9 @@ const LL_COSES = [
   ['llit-vero-vic', 'Llençols de Vero i Víc'], ['llit-manel', 'Llençols de Manel'], ['llit-gala', 'Llençols de Gala'], ['llit-aran', 'Llençols d\'Arann'],
   ['tov-vero', 'Tovallola de Vero'], ['tov-vic', 'Tovallola de Víc'], ['tov-manel', 'Tovallola de Manel'], ['tov-gala', 'Tovallola de Gala'], ['tov-aran', 'Tovallola d\'Arann'],
   ['pij-vero', 'Pijama de Vero'], ['pij-vic', 'Pijama de Víc'], ['pij-manel', 'Pijama de Manel'], ['pij-gala', 'Pijama de Gala'], ['pij-aran', 'Pijama d\'Arann']];
-// Al Poblet, Manel, Gala i Arann hi dormen poques nits: els seus llençols i pijames, una vegada al mes. A Beni no hi ha pijames.
+// Al Poblet, Manel, Gala i Arann hi dormen poques nits: els seus llençols i pijames, una vegada al mes. A Beni només hi ha els pijames de Vero i de Víc.
 const LL_MENSUALS = ['llit-manel', 'llit-gala', 'llit-aran', 'pij-manel', 'pij-gala', 'pij-aran'];
-const llCoses = casa => LL_COSES.filter(([k]) => casa === 'poblet' || llTipus(k) !== 'pijama');
+const llCoses = casa => LL_COSES.filter(([k]) => casa === 'poblet' || llTipus(k) !== 'pijama' || k === 'pij-vero' || k === 'pij-vic');
 const llDies = (casa, k) => casa === 'poblet' && LL_MENSUALS.includes(k) ? LL_MES : LL_DIES;
 const LL_CASES = { poblet: 'Poblet', beni: 'Beni' };
 const llTipus = k => k.startsWith('llit-') ? 'llençols' : k.startsWith('pij-') ? 'pijama' : 'tovallola';
@@ -959,7 +959,7 @@ function llBombolla() { const n = shopJo() ? llTard(shopJo()).length : 0; return
 function llTasca(l) {
   if (secOf(l) !== 'tasques' || !esMeua(l) || !shopJo()) return '';
   const casa = shopJo(), t = llTard(casa); if (!t.length) return '';
-  return '<div class="row" onclick="go(\'llencols\')"><div>🛏️</div><div class="t"><div>' + (casa === 'poblet' ? 'Llevar llençols, tovalloles i pijames' : 'Llevar llençols i tovalloles') + '</div><div class="sub neg">' +
+  return '<div class="row" onclick="go(\'llencols\')"><div>🛏️</div><div class="t"><div>Llevar llençols, tovalloles i pijames</div><div class="sub neg">' +
     t.map(([k, nom]) => esc(nom) + ' (' + llFaTxt(llFa(llData(casa, k))) + ')').join(' · ') + '</div></div><b class="cnt" style="background:' + fxColor(-1) + '">' + t.length + '</b></div>';
 }
 function llencols() {
