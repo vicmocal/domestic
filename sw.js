@@ -1,4 +1,4 @@
-const V = 'domestic-v1798564108-analisi-virtudes';
+const V = 'domestic-v1798564201-combustible';
 const SHELL = ['./', 'index.html', 'manifest.json', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 // Baixa sempre del servidor (no de la memòria cau del navegador) per a tindre l'última versió.
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' }))))); self.skipWaiting(); });
