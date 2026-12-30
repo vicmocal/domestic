@@ -1272,11 +1272,11 @@ async function dpGuarda(id) {
 
 // ---------- Categories i anàlisi ----------
 // En anotar una despesa es tria la categoria (dades.cat) en un desplegable, que ja ve amb una proposta.
-const DP_CATS = [...Object.values(SHOPS), 'Bars, restaurants', 'Oci feretes', 'Vols, allotjaments', 'Esport', 'Llum, aigua, internet', 'Assegurances', 'Combustible', 'Manteniment vehicles', 'Escola, extraescolars', 'Farmàcia, salut', 'Perruqueria, higiene', 'Roba', 'Regals', 'Mascotes'];
+const DP_CATS = [...Object.values(SHOPS), 'Bars, restaurants', 'Oci adults', 'Oci feretes', 'Vols, allotjaments', 'Esport', 'Llum, aigua, internet', 'Assegurances', 'Combustible', 'Manteniment vehicles', 'Escola, extraescolars', 'Farmàcia, salut', 'Perruqueria, higiene', 'Roba', 'Regals', 'Mascotes'];
 const DP_CURTES = { Rebuts: 'Llum, aigua, internet', Transport: 'Combustible', 'Gasolina, transport': 'Combustible', Escola: 'Escola, extraescolars', Salut: 'Farmàcia, salut' }; // els noms curts de les marques i d'abans
 const DP_FORA = ['Altres', 'Casa', 'Oci', 'Mobles, casa', 'Reformes, reparacions']; // llevades (Víc 29/12): conten com a sense categoria
 const DP_PARAULES = [ // per ordre: guanya la primera
-  ['Regals', /\b(regal|reis\b|aniversari)/], ['Manteniment vehicles', /\b(taller\b|mecanic|itv\b|pneumatic|neumatic|rodes\b|canvi d.oli|revisio (del )?(cotxe|moto|furgo))/], ['Transport', /\b(gasoil|gasoli|gasolina|benzina|diesel|combustible)/],
+  ['Oci adults', /\b(concert|teatr[eo]\b|festival|monol[eo]g|discotec)/], ['Regals', /\b(regal|reis\b|aniversari)/], ['Manteniment vehicles', /\b(taller\b|mecanic|itv\b|pneumatic|neumatic|rodes\b|canvi d.oli|revisio (del )?(cotxe|moto|furgo))/], ['Transport', /\b(gasoil|gasoli|gasolina|benzina|diesel|combustible)/],
   ['Assegurances', /\b(asseguran|seguro)/], ['Esport', /\b(gimnas|gimnasio|esport|piscina municipal|padel|futbol|ioga|yoga)/],
   ['Perruqueria, higiene', /\b(perruquer|peluquer|barber|higiene|cosmetic|perfum)/],
   ['Salut', /\b(farmac|metge|dentista|optica|ulleres|fisio|hospital)/], ['Escola', /\b(escola|cole\b|colegi|extraescolar|guarderia)/], ['Oci feretes', /\b(feretes|xiquets|joguet|juguet|campament|parc de boles|ludoteca|zoo\b|bioparc|oceanografic|parkour)/],
